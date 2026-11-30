@@ -92,7 +92,9 @@ than a count of five.
 **Consequences.** When a screen needs data the contract does not carry, the fix
 is a contract change with two approvals, not two lines of code. This is
 inconvenient by design, and it is the most likely rule in this repository to be
-broken for a good local reason.
+broken for a good local reason. (ADR-017 amends this for one optional workload:
+a per-user workspace pod, whose paths out are listed in one value per
+deployment. The shell and its BFF keep the one arrow.)
 
 ---
 
@@ -662,3 +664,62 @@ the stand-in slot already accepts another image.
   base-inference.
 - Not `BREAKING`: an instance that keeps declaring models by name in
   `models.yaml` is unchanged.
+
+---
+
+## ADR-017: A per-user workspace is a pod per account behind a gate, and its arrows are listed
+
+**Context.** An instance may need to give each person an application of their
+own: one that runs an agent with a shell, keeps files between visits, and talks
+to the platform's services for them. Two things make that unlike a screen. The
+agent's shell reads whatever its process can, so two people sharing one server
+share everything, whatever the application promises; and the application is a
+whole web app with its own assets, which cannot be composed into the shell
+(ADR-013, ADR-014) as a module's screens are. Nothing in the base could host
+it: an instance's releases may use only base charts, and the interface chart had
+no workload an instance could add.
+
+**Decision.** The interface chart gains an optional `workspace` block, off by
+default, and the engine a gate (`base-interface`, `app/workspace_gate.py`).
+
+- **One Pod and one volume per account.** The process is the boundary between
+  two people. The gate creates them on first use, named by a hash of the
+  account id, and deletes the pod after an idle period, never the volume.
+- **The BFF stays the owner of the session.** The gate asks the BFF who is
+  calling (`/auth/me`), sends it the session cookie alone, and strips that
+  cookie before a request reaches a workspace.
+- **Its own origin.** The gate is served on a host (or, locally, a port) of its
+  own, because such applications load assets by absolute path. The BFF's
+  session cookie may name a parent domain so a sibling host receives it.
+- **Its arrows are listed, in one value.** A workspace pod reaches DNS and
+  whatever the instance lists in `workspace.egress`, and nothing else: no
+  service-account token, ingress from the gate only. The base names no
+  destination and no image.
+
+This amends ADR-003 without weakening its argument. ADR-003 counts the paths out
+of the user-facing layer so that they can be audited. The BFF keeps exactly one,
+to `agents`. A workspace pod is not the shell: it is a separate workload, hosted
+in the interface layer's namespace because the gate needs the BFF, and its
+paths out are a short list an auditor reads in one place, per deployment, rather
+than code to review. An instance that wants ADR-003 as before leaves the block
+off, or leaves `workspace.egress` empty.
+
+**Alternative discarded.** A shared server with a directory or a bucket per
+person; or each instance deploying the per-user pods with manifests of its own,
+outside the base charts.
+
+**What that would have cost.** The shared server separates files, not
+processes: one prompt in one person's session reads the next person's work. The
+instance's own manifests would break "values and wiring only" for every
+instance that needs this, each with its own reaper, its own RBAC and its own
+holes in the network policy, none of which the base's tests would see.
+
+**Consequences.**
+
+- `base-interface` gains a component that reads the Kubernetes API (pods and
+  volumes in its namespace, no volume deletion) and depends on `websockets`.
+- The gate runs one replica: activity and open streams are in memory.
+- One key per instance, not per person, for whatever the workspaces call; a key
+  per person is a later change.
+- Not `BREAKING`: with `workspace.enabled: false`, the default, nothing renders,
+  and the BFF's cookie is host-only as before.
