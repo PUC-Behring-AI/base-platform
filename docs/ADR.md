@@ -93,8 +93,8 @@ than a count of five.
 is a contract change with two approvals, not two lines of code. This is
 inconvenient by design, and it is the most likely rule in this repository to be
 broken for a good local reason. (ADR-017 amends this for one optional workload:
-a per-user workspace pod, whose paths out are listed in one value per
-deployment. The shell and its BFF keep the one arrow.)
+a per-user workspace pod, whose paths out are listed in the chart's values
+per deployment. The shell and its BFF keep the one arrow.)
 
 ---
 
@@ -691,10 +691,21 @@ default, and the engine a gate (`base-interface`, `app/workspace_gate.py`).
 - **Its own origin.** The gate is served on a host (or, locally, a port) of its
   own, because such applications load assets by absolute path. The BFF's
   session cookie may name a parent domain so a sibling host receives it.
-- **Its arrows are listed, in one value.** A workspace pod reaches DNS and
-  whatever the instance lists in `workspace.egress`, and nothing else: no
+- **Its arrows are listed, in the chart's values.** A workspace pod reaches DNS,
+  whatever the instance lists in `workspace.egress` and, when enabled, the
+  egress proxy (whose own upstreams are listed in `workspace.egressProxy.egress`),
+  and nothing else: no
   service-account token, ingress from the gate only. The base names no
   destination and no image.
+- **A filter on the way out is a pod of its own.** When a workspace may use only
+  part of an upstream (a few read-only routes of a service that also writes and
+  holds other people's records), the instance's filter runs as the egress proxy:
+  a separate pod that only the workspace pods reach, and the only one whose
+  egress lists that upstream. It was first a process inside the workspace pod;
+  an end-to-end test showed the agent's shell calling the upstream directly,
+  since the pod's egress had to allow the upstream for the filter to reach it.
+  The process is the boundary, and a NetworkPolicy cannot filter by path, so
+  the filter needs a process and an egress rule the workspace does not own.
 
 This amends ADR-003 without weakening its argument. ADR-003 counts the paths out
 of the user-facing layer so that they can be audited. The BFF keeps exactly one,
