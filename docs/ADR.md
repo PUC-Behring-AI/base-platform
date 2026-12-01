@@ -689,8 +689,12 @@ default, and the engine a gate (`base-interface`, `app/workspace_gate.py`).
   calling (`/auth/me`), sends it the session cookie alone, and strips that
   cookie before a request reaches a workspace.
 - **Its own origin.** The gate is served on a host (or, locally, a port) of its
-  own, because such applications load assets by absolute path. The BFF's
-  session cookie may name a parent domain so a sibling host receives it.
+  own, because such applications load assets by absolute path. It serves its
+  own sign-in page there: the two fields go to the BFF's login in-cluster, and
+  the session cookie comes back host-only for the gate's host. Two hosts under
+  a public suffix (a CDN's default names) share no cookie, so a redirect to the
+  shell's login, the first design, would leave the person unknown at the gate.
+  The BFF's cookie may still name a parent domain where the hosts share one.
 - **Its arrows are listed, in the chart's values.** A workspace pod reaches DNS,
   whatever the instance lists in `workspace.egress` and, when enabled, the
   egress proxy (whose own upstreams are listed in `workspace.egressProxy.egress`),
