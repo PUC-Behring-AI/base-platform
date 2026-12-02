@@ -19,6 +19,8 @@ minor carries breaking changes.
 
 ## [Unreleased]
 
+## [0.14.0] — 2026-12-02
+
 ### Added
 
 - **ADR-017 and base-interface's per-user workspace.** An optional `workspace` block in the interface chart, off by default: a gate that asks the BFF who is calling, gives each account its own Pod and volume, proxies HTTP, SSE and WebSocket to it with Host and Origin rewritten, serves its own sign-in page that relays the BFF's session cookie host-only (for hosts that share no cookie), and deletes idle pods but never their volumes. Workspace pods reach only DNS and what `workspace.egress` lists; ADR-017 records how that amends ADR-003. The BFF gains an optional `bff.cookieDomain`. An optional egress proxy (`workspace.egressProxy`, Deployment and Service `workspace-egress`) runs an instance's filter in a pod of its own, the only one allowed to reach the filtered upstream; the workspace pods reach the proxy, never the upstream. The workspace pod takes `workspace.podSecurityContext` verbatim (default `runAsNonRoot: true`, `fsGroup: 10001`), so a non-root image can write a root-owned volume. The reusable harmony installs `websockets`, which base-interface now depends on. Not `BREAKING`: off, nothing renders and the cookie stays host-only.
