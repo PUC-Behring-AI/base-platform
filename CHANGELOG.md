@@ -19,6 +19,12 @@ minor carries breaking changes.
 
 ## [Unreleased]
 
+## [0.14.1] — 2026-12-03
+
+### Fixed
+
+- **base-interface: a browser can sign in to the workspace gate.** The gate served its sign-in page with `Referrer-Policy: no-referrer`, under which a browser's form POST carries `Origin: null`; the sign-in compares Origin with the gate's public origin exactly, so every browser was refused with `403 origin_refused` (base-interface#68). The gate's pages now send `Referrer-Policy: same-origin`, and a test signs in with the Origin a browser derives from the page instead of one set by hand. Not `BREAKING`.
+
 ## [0.14.0] — 2026-12-02
 
 ### Added
