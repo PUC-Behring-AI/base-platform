@@ -19,6 +19,20 @@ minor carries breaking changes.
 
 ## [Unreleased]
 
+## [0.15.0] — 2026-12-07
+
+### Changed
+
+- **BREAKING** — **base-knowledge keeps C6 provenance in Postgres, append-only** (base-knowledge#64). The C6 store lived in process memory, so every restart erased the audit trail. With `C6_DATABASE_URL` set, the store is a `c6_provenance` table: each record kept verbatim as jsonb, positions drawn under an advisory lock so cursors never skip a late commit, and a trigger that refuses UPDATE, DELETE and TRUNCATE for every role. `python -m app.store migrate` creates it, and the service refuses an unreachable database or another schema version at start. The chart gains `provenance.databaseUrlKey`: the key, in `secrets.existingSecret`, of a libpq URL to the layer's database, set as `C6_DATABASE_URL` on the service and every job. When it is set, a hook Job (`<release>-c6-migrate`, before the instance's jobs) brings the table to the image's schema. `BREAKING` because `values.schema.json` now requires `provenance.databaseUrlKey` whenever `database.host` is set: an instance with a knowledge database adds that key to its Secret and its values before pinning 0.15.0, or the chart refuses to render. Without a database the store stays in memory and says so at WARNING.
+
+### Added
+
+- **base-agents: a C6 record for every answer, and an answer that carries the person's decision** (base-agents#57). `flows.run` now emits one C6 record per `Answer`, as it already did per `Declined`, so a decision on a sync flow that made no model call is no longer refused with `decision_unknown_request`. A write flow may return `Answer(body, decision=Decision(...))`, and the engine emits the C6 decision record with the caller's `account_id`. Not `BREAKING`: additive, and a module that does not use it is unaffected.
+
+### Fixed
+
+- **base-interface: the workspace gate replaces a pod built from an earlier template** (base-interface#72). After a release, the gate kept serving any running, healthy pod, so a person who kept the workspace open stayed on the previous version for as long as the tab lived. Each pod now carries the digest of its template (annotation `workspace-template`). A pod whose digest is not the current one, or that carries none, is deleted when the gate starts (before it serves), on every reaper round, and on the person's next request, and its volume stays. Not `BREAKING`, but the first release with it replaces every running workspace pod once, because those pods carry no digest yet.
+
 ## [0.14.1] — 2026-12-03
 
 ### Fixed
