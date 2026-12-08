@@ -19,6 +19,12 @@ minor carries breaking changes.
 
 ## [Unreleased]
 
+## [0.16.1] — 2026-12-08
+
+### Fixed
+
+- **base-interface: the image builds again** (base-interface#81). The shell imports `packages/ix-capture` since 0.16.0, but the Dockerfile copied only `src/`, so `docker build` failed at `vite build`. v0.16.0 was tagged and never published; use 0.16.1. CI building no image is base-interface#82.
+
 ## [0.16.0] — 2026-12-08
 
 ### Added
