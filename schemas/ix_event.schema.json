@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.base.internal/ix_event.schema.json",
+  "title": "ix-event/v1 — interaction events",
+  "description": "browser -> its own interface (the BFF, or the workspace gate). Not one of the eight inter-layer contracts: it never leaves the interface layer. It lives in base-platform because several repositories emit it and several read it. The rule that matters most: no free text. Every string matches the id pattern, so nothing a person typed, read or saw can be carried. No account id either: the receiver adds who is calling from the session. See docs/CONTRACTS.md, 'Inside a layer: ix-event/v1', and ADR-018.",
+  "$defs": {
+    "id": {
+      "title": "an id chosen in code, never text a person entered",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._:-]{0,79}$"
+    },
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "unit": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "point": {
+      "title": "one cursor sample: [dt ms since the event's 'at', x, y, element under the cursor]",
+      "description": "x and y within the window, 0 to 1. The ten-a-second ceiling (dt never decreasing, at least 100 ms apart) spans items, so the receiver checks it; a schema item cannot see its neighbour.",
+      "type": "array",
+      "prefixItems": [
+        { "type": "integer", "minimum": 0 },
+        { "$ref": "#/$defs/unit" },
+        { "$ref": "#/$defs/unit" },
+        { "$ref": "#/$defs/id" }
+      ],
+      "items": false,
+      "minItems": 4
+    },
+    "event": {
+      "title": "one interaction event",
+      "type": "object",
+      "properties": {
+        "v": { "const": 1 },
+        "id": { "$ref": "#/$defs/uuid" },
+        "at": { "type": "integer", "minimum": 0, "description": "epoch milliseconds" },
+        "session": { "$ref": "#/$defs/uuid", "description": "per tab, not per person" },
+        "seq": { "type": "integer", "minimum": 0 },
+        "surface": { "$ref": "#/$defs/id" },
+        "screen": { "$ref": "#/$defs/id" },
+        "build": { "$ref": "#/$defs/id" },
+        "level": { "enum": ["n1", "n2"] },
+        "kind": {
+          "$ref": "#/$defs/id",
+          "description": "A base kind (nav, click, visible, scroll, focus, blur, hover, error, upload) or an instance kind, which carries a dot: <domain>.<verb>."
+        },
+        "target": { "$ref": "#/$defs/id", "description": "the element's data-ix id" },
+        "object_type": { "$ref": "#/$defs/id" },
+        "object_id": { "$ref": "#/$defs/id" },
+        "x": { "$ref": "#/$defs/unit", "description": "within target" },
+        "y": { "$ref": "#/$defs/unit", "description": "within target" },
+        "vw": { "type": "integer", "minimum": 0 },
+        "vh": { "type": "integer", "minimum": 0 },
+        "ms": { "type": "integer", "minimum": 0 },
+        "value": {
+          "anyOf": [{ "$ref": "#/$defs/id" }, { "type": "number" }]
+        },
+        "points": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/point" },
+          "minItems": 1
+        }
+      },
+      "required": ["v", "id", "at", "session", "seq", "surface", "screen", "build", "level", "kind", "vw", "vh"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "level": { "const": "n1" } } },
+          "then": { "not": { "required": ["points"] } }
+        }
+      ]
+    },
+    "batch": {
+      "title": "what the browser posts: accepted whole or refused whole",
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/event" },
+          "minItems": 1
+        }
+      },
+      "required": ["events"],
+      "additionalProperties": false
+    }
+  }
+}

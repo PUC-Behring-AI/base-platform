@@ -160,7 +160,7 @@ contract could be violated because none existed.
 | Direction | The layer must expose |
 |---|---|
 | `platform` → `inference` | Issue, inspect and revoke a credential, with its budget and rate limits |
-| `platform` → `interface` | Create, inspect and remove an account, with its role. Nothing else: since ADR-013 the interface calls no model, so it holds no model credential and no model catalog |
+| `platform` → `interface` | Create, inspect, list and remove an account; change its role; disable or enable it; end its sessions. Nothing else: since ADR-013 the interface calls no model, so it holds no model credential and no model catalog |
 
 **No layer writes into another layer's storage.** Not through a database file,
 not through a container name, not "just for provisioning". A layer that cannot
@@ -234,6 +234,56 @@ gateway. Under ADR-013 the interface reaches only `agents`, so:
 - **Which models a person may use** is the scope of the credential that
   `inference` issues (`platform → inference`). The interface no longer keeps a
   second copy of it.
+
+**BREAKING, unreleased (base-platform#119, ADR-018).** The interface half grows
+the operations an admin surface needs, and a second credential to call them
+with. An operator who manages more than a handful of people could not see who
+has an account, promote or demote one, lock someone out without deleting them,
+or sign someone out everywhere; any admin tool built on C5 hit the same wall.
+Nothing that exists changes meaning; one behaviour that was unspecified is now
+specified (a password set by the caller ends the account's sessions).
+
+| Operation | Request / response (`schemas/c5_identity.schema.json`) | What it guarantees |
+|---|---|---|
+| **List accounts** | `list_accounts_request` / `list_accounts_response` | Paginated: `limit` (1 to 500), an opaque `cursor` from the previous page, an optional `role` filter. Each item is an `account_summary`: the fields of `get_account_response` plus `created_at`, `disabled` and, when known, `last_login_at`. Never a credential, never a hash. |
+| **Change a role** | `set_role_request` / `account_summary` | `user` ↔ `admin`. Ends every session of the account, so no session outlives the role it was opened under. |
+| **Disable / enable** | `set_disabled_request` / `account_summary` | Disabled: sign-in is refused with the same answer as a wrong password, and every session of the account ends. The account, its role and its history are kept. Enabling lets it sign in again; it ends nothing. |
+| **End sessions** | `end_sessions_response` | Signs the account out everywhere; returns how many sessions ended. The account is untouched. |
+
+And, for every operation that changes an account:
+
+- **The last admin stays.** Demoting, disabling or removing the only enabled
+  `admin` is refused with `409`, whoever calls. An admin surface cannot lock
+  everyone out of itself, and neither can an operator by mistake.
+- **A password set on an existing account ends every session of the
+  account.** A password changed because it leaked is useless if the session
+  opened with it lives on.
+- **Sessions end in the same transaction as the change.** A role change or a
+  disable that commits while a session survives it, even for one request, is
+  a failed operation, not a slow one.
+
+**Credentials.** Every call carries `Authorization: Bearer <token>`. The
+interface accepts two tokens, each from its own secret, each at least 32
+characters, compared in constant time and never logged:
+
+| Credential | Held by | Reaches |
+|---|---|---|
+| operator | the operator's one-shot command | every operation |
+| admin | the admin service (ADR-018), when it is enabled | list, inspect, create, change a role, disable and enable, end sessions. **Not remove.** |
+
+The admin service calls from inside the interface layer, not from `platform`;
+it is the one caller of C5 that is not the operator, and ADR-018 lists why it
+may. A missing or unknown token is `401`; a known token calling an operation
+outside its reach is `403`; neither touches anything. Two credentials, not one
+shared, so that either can be rotated or revoked alone, and so that the
+interface knows which of the two acted. The BFF holds neither and is on no
+network that reaches C5.
+
+**Still open in base-platform#119:** a one-time set-password link (an
+invitation or a reset, single use, expiring, stored hashed) and account events
+(an append-only record of who changed which account, readable through
+inspect). Until the link exists, a new account's generated password is the
+only credential this contract issues, shown once.
 
 ### C6 — provenance
 
@@ -356,6 +406,77 @@ What C8 fixes (`schemas/c8_record.schema.json`):
 
 The bodies are instance-defined. Only the envelope is fixed here.
 
+## Inside a layer: `ix-event/v1`, interaction events
+
+Not one of the eight: it crosses no layer boundary. A browser sends it to its
+own interface, and it never leaves that layer. It lives here because more than
+one repository emits it (the engine's shell, module packages, an instance's
+screens, a per-user workspace's application) and more than one reads it (the
+BFF, the workspace gate, the admin service of ADR-018), and a shape owned by
+one of them would drift in the others. Its schema is
+`schemas/ix_event.schema.json`.
+
+**What it is.** One event per meaningful thing a person does on a screen:
+navigate, click, see an element for a while, scroll, focus or leave the tab,
+rest the cursor on an element, meet an error, upload a file, and the domain
+events an instance names (a proposal shown, accepted, overridden or dismissed;
+a source opened or rated). Two levels:
+
+- **`n1`**: the events above.
+- **`n2`**: the cursor's path, at most ten points a second while it moves,
+  each with the element under it. A path can identify a person, so `n2` is
+  switched on and kept apart from `n1`.
+
+**Fields.**
+
+| Field | Required | What |
+|---|---|---|
+| `v` | yes | `1` |
+| `id` | yes | a UUID per event, so a batch sent twice can be recognised |
+| `at` | yes | epoch milliseconds, on the browser's clock |
+| `session` | yes | a UUID per tab, not per person |
+| `seq` | yes | order within the session, from 0 |
+| `surface` | yes | which application; the instance names them |
+| `screen` | yes | which screen of that surface |
+| `build` | yes | which build served the screen, so a position is read against the layout it was taken on |
+| `level` | yes | `n1` or `n2` |
+| `kind` | yes | what happened: a base kind (`nav`, `click`, `visible`, `scroll`, `focus`, `blur`, `hover`, `error`, `upload`) or an instance kind, which carries a dot (`<domain>.<verb>`) |
+| `target` | no | the stable id of the element (its `data-ix` attribute) |
+| `object_type`, `object_id` | no | the domain object the event is about, by type and id |
+| `x`, `y` | no | position within `target`, from 0 to 1, so it survives a resized window |
+| `vw`, `vh` | yes | the window's size in pixels |
+| `ms` | no | a duration: time visible, time hovered |
+| `value` | no | an id or a number: the option chosen, the scroll depth |
+| `points` | `n2` only | `[[dt, x, y, target], ...]`: `dt` in milliseconds since `at`, never decreasing, at least 100 apart; `x`, `y` within the window, from 0 to 1 |
+
+A batch is `{"events": [...]}`. The receiver accepts the batch whole or refuses
+it whole, with `400` and the first offending field; it never keeps the valid
+half of a bad batch.
+
+**No free text, ever.** Every string in an event, whatever its field, matches
+`^[a-z0-9][a-z0-9._:-]{0,79}$`, and the receiver refuses the batch otherwise.
+There is no field for what a person typed, for the content of a document or an
+answer, for a URL with its query, for an element's label, or for a pixel of the
+screen. Ids are chosen by whoever builds the screen, in code; nothing a person
+enters can become one. This is the rule that keeps interaction data
+behavioural: an event says that a field was edited, never what it says. A
+shape with one free-text field would be a recording of the page, and that is
+what this contract exists to rule out.
+
+**No account in the event.** The browser never sends who it is. The receiver
+(the BFF, or the gate for a workspace) adds the account from the session, and
+the store keeps a pseudonym per participant, not the account id. A field the
+schema does not list is refused, so an emitter cannot add one.
+
+**Not C4, and not C6.** An interaction event is about a person, so it is not a
+metric, and it is behaviour, not a request's payload, so it is not provenance
+(ADR-009). It is kept in the interface layer's own store. **No C4 metric ever
+carries it**: a counter of batches accepted and refused, labelled at most by
+`surface`, `level` and outcome, is the most C4 may say. Never a label for a
+session, a participant, a screen, a target, an object or a kind, and never a
+value taken from an event: a metric label is read by anyone on call, and a
+label per session is a person's path through the product by another name.
+
 ## How to change a contract
 
 1. Open a pull request **in this repository**, changing `docs/CONTRACTS.md` and,
@@ -368,7 +489,7 @@ contract into documentation of what already happened.
 
 ## State
 
-**C1, C3 (its envelope), C5, C6 (write and read) and C8 are executable.** Their payload shapes live in `schemas/` as
+**C1, C3 (its envelope), C5, C6 (write and read), C8 and `ix-event/v1` are executable.** Their payload shapes live in `schemas/` as
 JSON Schema, with `tests/test_schemas.py` proving each one accepts what it
 should and rejects what it should — including the invariant that matters
 most, that a classification's `key_policy` can only ever be `local-only` or

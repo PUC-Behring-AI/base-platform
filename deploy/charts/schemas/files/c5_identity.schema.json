@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.base.internal/c5_identity.schema.json",
   "title": "C5 — identity",
-  "description": "platform -> inference, interface. Provisioning a person crosses two layers; this is why. Each operation below is exposed as its own endpoint by the layer named in its title — nobody calls a neighbour's database instead. See docs/ADR.md ADR-010 for why this contract exists at all.",
+  "description": "platform -> inference, interface. Provisioning a person crosses two layers; this is why. Each operation below is exposed as its own endpoint by the layer named in its title — nobody calls a neighbour's database instead. See docs/ADR.md ADR-010 for why this contract exists at all. The interface half is called by the operator's credential and, for every operation but remove, by the admin service's own credential (ADR-018).",
   "$defs": {
     "issue_credential_request": {
       "title": "inference: issue a credential",
@@ -113,6 +113,162 @@
         "principal_id",
         "display_name",
         "role"
+      ],
+      "additionalProperties": false
+    },
+    "account_summary": {
+      "title": "interface: an account, as list and the admin operations return it",
+      "description": "get_account_response plus the state an admin needs to act on. Never a credential and never a hash: a list is read far more often than an account changes, and one leaked page must not be a leaked password.",
+      "type": "object",
+      "properties": {
+        "account_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "principal_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "user",
+            "admin"
+          ]
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "disabled": {
+          "type": "boolean",
+          "description": "True while sign-in is refused. A disabled account keeps its role and history."
+        },
+        "last_login_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time",
+          "description": "Optional. The last successful sign-in, null if there was none; absent where the interface does not record it."
+        }
+      },
+      "required": [
+        "account_id",
+        "principal_id",
+        "display_name",
+        "role",
+        "created_at",
+        "disabled"
+      ],
+      "additionalProperties": false
+    },
+    "list_accounts_request": {
+      "title": "interface: list accounts",
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Page size. Bounded so a single call cannot dump the store."
+        },
+        "cursor": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Opaque, from the previous page's next_cursor. Absent for the first page."
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "user",
+            "admin"
+          ],
+          "description": "Optional filter."
+        }
+      },
+      "required": [
+        "limit"
+      ],
+      "additionalProperties": false
+    },
+    "list_accounts_response": {
+      "title": "interface: a page of accounts",
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/account_summary"
+          }
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "description": "Null on the last page."
+        }
+      },
+      "required": [
+        "items",
+        "next_cursor"
+      ],
+      "additionalProperties": false
+    },
+    "set_role_request": {
+      "title": "interface: change an account's role",
+      "description": "Ends every session of the account. Demoting the last enabled admin is refused with 409. Responds with account_summary.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": [
+            "user",
+            "admin"
+          ]
+        }
+      },
+      "required": [
+        "role"
+      ],
+      "additionalProperties": false
+    },
+    "set_disabled_request": {
+      "title": "interface: disable or enable an account",
+      "description": "disabled=true refuses sign-in with the same answer as a wrong password and ends every session of the account; disabling the last enabled admin is refused with 409. disabled=false lets it sign in again. Responds with account_summary.",
+      "type": "object",
+      "properties": {
+        "disabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "disabled"
+      ],
+      "additionalProperties": false
+    },
+    "end_sessions_response": {
+      "title": "interface: an account signed out everywhere",
+      "type": "object",
+      "properties": {
+        "principal_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sessions_ended": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "principal_id",
+        "sessions_ended"
       ],
       "additionalProperties": false
     }
