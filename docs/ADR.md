@@ -738,3 +738,114 @@ holes in the network policy, none of which the base's tests would see.
   per person is a later change.
 - Not `BREAKING`: with `workspace.enabled: false`, the default, nothing renders,
   and the BFF's cookie is host-only as before.
+
+---
+
+## ADR-018: An admin surface is a service of its own in the interface layer, and its arrows are listed
+
+**Context.** An instance that wants an admin page (who has an account, add
+one, promote or demote, lock someone out, sign them out everywhere, change a
+setting without a deploy, read how the product is used) had nowhere sanctioned
+to put it. The interface keeps the BFF away from C5 on purpose: with the BFF on
+the sidecar's network, a compromised BFF could create an admin account
+(base-interface `specs/interface-socket.md` §3.7). The only way in to C5 was
+the operator's one-shot command. An instance that added admin routes to the
+BFF anyway would undo that isolation without any check noticing. The shell's
+admin-only routes (`roles: ["admin"]`) hide a screen; they protect nothing on
+the server.
+
+**Decision.** The interface chart gains an optional `admin` block, off by
+default, and the engine an admin service (`base-interface`, `app/admin/`):
+the same image, its own Deployment, its own process.
+
+- **The edge routes `/admin/*` and `/api/admin/*` to it**, on the shell's
+  origin, so the session cookie and `SameSite=Strict` already apply. The BFF
+  serves none of it.
+- **It checks the role on every call, from the server-side session.** It reads
+  `sessions` and `accounts` with a read-only role, as the BFF does, and every
+  route passes through one `require_admin` check: no session is `401`, a
+  session whose account is not `admin` is `403`. The shell hiding a route is
+  presentation; this check is the protection, and a test calls every route as
+  a `user` and expects `403`.
+- **It is the only process besides the operator command that reaches C5**,
+  with a credential of its own, distinct from the operator's (C5,
+  "Credentials"). Its credential reaches list, create, change role, disable
+  and enable, and end sessions; removing an account stays with the operator.
+  Two credentials let either be rotated or revoked alone, and let the sidecar
+  record which of the two acted.
+- **Its arrows are listed.** It reaches:
+  1. the C5 sidecar, inside the layer;
+  2. the layer's own database: read-only on sessions and accounts, and the
+     tables the admin service owns (an append-only record of every change it
+     makes, the live overrides of the settings an instance declares, and the
+     interaction events of `ix-event/v1`, read for the admin's views);
+  3. the read-only readers the deployment lists in `admin.readers`, each a
+     service that answers questions about the deployment itself (what was
+     deployed, whether a backup was kept), never product data.
+
+  Nothing else: not `agents` (an admin who needs a product view calls it through
+  the BFF with their own session, like anyone else), not `knowledge`, not
+  `inference`, not the internet, not a cloud API. A view that needs cloud
+  records reads them through a listed reader, which holds the cloud credential
+  and is not exposed to the internet.
+
+**The security requirements, which held whatever option was chosen:**
+
+- The role is checked on every call, on the server, from the session; never
+  from anything the browser sends.
+- Every state-changing call requires `SameSite=Strict` on the cookie and an
+  `Origin` equal to the public origin, compared exactly; anything else is
+  `403`.
+- Re-authentication (the admin's own password, again) before a destructive
+  action: disabling an account, demoting one, ending another account's
+  sessions.
+- The last admin cannot be demoted, disabled or removed. C5 refuses it with
+  `409`, so the rule holds whichever credential calls.
+- A rate limit per admin session on every state-changing call.
+- No secret in a response, with one exception: the password C5 generates for
+  a new account is shown once to the admin who created it, never stored by
+  the admin service and never logged. A one-time set-password link replaces
+  it when C5 offers one.
+- Every change the admin service makes is a row in its append-only record
+  (who, what, the value before and after, when), whose table refuses
+  `UPDATE` and `DELETE`.
+
+**Not part of this decision.**
+
+- **Outbound email.** Sending an invitation by mail from the interface would
+  be a new arrow out of the layer (ADR-003) to a mail provider, and needs its
+  own decision. The admin hands the password, or later the link, over by hand.
+- **Single sign-on** with an external identity provider is a later, separate
+  decision; it changes how a session is born, not who may reach C5.
+
+**Alternative discarded.**
+
+- **B. Admin routes in the BFF, holding the operator credential.** Simpler:
+  one process, no new Deployment.
+- **C. No admin in the product: the operator command only.**
+
+**What those would have cost.** B puts a credential that can mint an admin
+into every internet-facing replica: one request-smuggling bug in any route,
+admin or not, and the attacker holds the key to identity. It also puts the
+BFF on the C5 network, which is the exact path the interface's two-network
+store was designed to close. C keeps the isolation but leaves every change
+behind a terminal and a deploy, so the change happens anyway, as a raw `UPDATE`
+on the account table, the thing ADR-010 exists to stop.
+
+**Consequences.**
+
+- This amends ADR-003 the way ADR-017 did. ADR-003 counts the paths out of
+  the user-facing layer so that they can be audited. The BFF keeps exactly one,
+  to `agents`. The admin service is not the shell: it is a separate workload,
+  off by default, reached only by an admin, and its paths out are a short list
+  an auditor reads in one place, per deployment. A deployment that leaves
+  `admin.enabled: false` has ADR-003 as before.
+- C5 grows the operations the admin service needs and a second credential
+  (C5 in `docs/CONTRACTS.md`). Account events (who acted, on which account)
+  and one-time set-password links stay open there.
+- The interaction events the admin service reads have a contract of their own,
+  `ix-event/v1` (`docs/CONTRACTS.md`): no free text, ever, and never a C4
+  label.
+- Not `BREAKING` by itself: with `admin.enabled: false`, nothing renders and no
+  credential is added. The C5 additions are a contract change, and are marked
+  as such in the changelog.
