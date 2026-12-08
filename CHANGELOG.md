@@ -19,6 +19,15 @@ minor carries breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- **ADR-018: an admin surface is a service of its own in the interface layer, and its arrows are listed** (base-platform#118). Off by default; the edge sends `/admin/*` and `/api/admin/*` to it; it checks `role == admin` on every call from the server-side session; it alone, besides the operator command, reaches C5, with a credential of its own; its arrows are C5, the layer's own database and the read-only readers listed in `admin.readers`. Admin routes in the BFF and an operator-only admin were weighed and discarded. Outbound email and single sign-on are left to their own decisions.
+- **`ix-event/v1`, the interaction event contract** (`docs/CONTRACTS.md`, `schemas/ix_event.schema.json`). Browser to its own interface, never across layers. Every string matches `^[a-z0-9][a-z0-9._:-]{0,79}$`, so no field carries free text; the browser sends no account; `n2` (the cursor's path) is kept apart from `n1`; no C4 metric carries an event's fields. Not `BREAKING`: new, nothing relied on it.
+
+### Changed
+
+- **BREAKING** — **C5's interface half grows list, change role, disable and enable, and end sessions, and a second credential for the admin service** (base-platform#119). New `$defs` in `schemas/c5_identity.schema.json`: `account_summary`, `list_accounts_request`/`response`, `set_role_request`, `set_disabled_request`, `end_sessions_response`. Demoting, disabling or removing the last enabled admin is refused with `409`; a role change, a disable and a password set on an existing account end every session of the account, in the same transaction. The admin credential reaches every interface operation but remove. Additive in shape, but a change to a contract and therefore `BREAKING`: an interface that pins this version implements the operations (base-interface) before an instance enables the admin service. One-time set-password links and account events stay open in #119.
+
 ## [0.15.0] — 2026-12-07
 
 ### Changed

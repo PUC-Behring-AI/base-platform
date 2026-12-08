@@ -49,6 +49,7 @@ def test_at_least_the_eight_expected_schemas_exist(schemas: dict[str, Any]) -> N
         "https://schemas.base.internal/c3_envelope.schema.json",
         "https://schemas.base.internal/c8_record.schema.json",
         "https://schemas.base.internal/c6_query.schema.json",
+        "https://schemas.base.internal/ix_event.schema.json",
     }
     missing = expected - schemas.keys()
     assert not missing, f"schema(s) missing from schemas/: {missing}"
@@ -856,3 +857,205 @@ def test_build_registry_refuses_a_format_nothing_checks(
     monkeypatch.setattr(Draft202012Validator.FORMAT_CHECKER, "checkers", checkers)
     with pytest.raises(RuntimeError, match="date-time"):
         build_registry(schemas)
+
+
+# ── c5_identity.schema.json — the admin operations (ADR-018, #119) ───────
+
+_C5 = "https://schemas.base.internal/c5_identity.schema.json#/$defs/"
+_SUMMARY = {
+    "account_id": "acct-1",
+    "principal_id": "user-42",
+    "display_name": "Jane Researcher",
+    "role": "admin",
+    "created_at": "2026-12-08T10:00:00Z",
+    "disabled": False,
+}
+
+
+def _c5(def_name: str, registry: Registry) -> Draft202012Validator:
+    return validator_for(_C5 + def_name, registry)
+
+
+@pytest.mark.parametrize(
+    ("def_name", "valid_instance"),
+    [
+        ("account_summary", _SUMMARY),
+        ("account_summary", {**_SUMMARY, "last_login_at": "2026-12-08T11:00:00Z"}),
+        ("account_summary", {**_SUMMARY, "last_login_at": None}),
+        ("list_accounts_request", {"limit": 100}),
+        ("list_accounts_request", {"limit": 500, "cursor": "opaque", "role": "admin"}),
+        ("list_accounts_response", {"items": [_SUMMARY], "next_cursor": None}),
+        ("list_accounts_response", {"items": [], "next_cursor": "opaque"}),
+        ("set_role_request", {"role": "user"}),
+        ("set_disabled_request", {"disabled": True}),
+        ("end_sessions_response", {"principal_id": "user-42", "sessions_ended": 0}),
+    ],
+)
+def test_c5_admin_operation_accepts_its_valid_instance(
+    def_name: str, valid_instance: dict[str, Any], registry: Registry
+) -> None:
+    _c5(def_name, registry).validate(valid_instance)
+
+
+@pytest.mark.parametrize("secret", ["password", "password_hash", "token"])
+def test_c5_account_summary_never_carries_a_credential(secret: str, registry: Registry) -> None:
+    """A list is read far more often than an account changes; one leaked page
+    must not be a leaked password or hash."""
+    with pytest.raises(ValidationError):
+        _c5("account_summary", registry).validate({**_SUMMARY, secret: "x" * 12})
+
+
+@pytest.mark.parametrize("limit", [0, 501])
+def test_c5_list_accounts_bounds_the_page(limit: int, registry: Registry) -> None:
+    with pytest.raises(ValidationError):
+        _c5("list_accounts_request", registry).validate({"limit": limit})
+
+
+def test_c5_set_role_rejects_an_unknown_role(registry: Registry) -> None:
+    with pytest.raises(ValidationError):
+        _c5("set_role_request", registry).validate({"role": "superadmin"})
+
+
+def test_c5_set_disabled_takes_a_boolean_only(registry: Registry) -> None:
+    for bad in ({"disabled": "yes"}, {}, {"disabled": True, "role": "user"}):
+        with pytest.raises(ValidationError):
+            _c5("set_disabled_request", registry).validate(bad)
+
+
+# ── ix_event.schema.json — no free text, no account, n2 kept apart ──────
+
+_IX = "https://schemas.base.internal/ix_event.schema.json#/$defs/"
+_EVENT: dict[str, Any] = {
+    "v": 1,
+    "id": "3fae9c9e-0e34-4e0a-9f9d-6c9f6a0a2b11",
+    "at": 1765190400000,
+    "session": "0b7d5a3e-1c2f-4a5b-8c9d-0e1f2a3b4c5d",
+    "seq": 0,
+    "surface": "main",
+    "screen": "list",
+    "build": "1.4.0",
+    "level": "n1",
+    "kind": "click",
+    "target": "row.open",
+    "object_type": "item",
+    "object_id": "it-42",
+    "x": 0.25,
+    "y": 1,
+    "vw": 1440,
+    "vh": 900,
+}
+_STRING_FIELDS = (
+    "surface",
+    "screen",
+    "build",
+    "kind",
+    "target",
+    "object_type",
+    "object_id",
+    "value",
+)
+
+
+def _ix(def_name: str, registry: Registry) -> Draft202012Validator:
+    return validator_for(_IX + def_name, registry)
+
+
+def test_ix_event_accepts_an_n1_event_and_a_domain_kind(registry: Registry) -> None:
+    _ix("event", registry).validate(_EVENT)
+    _ix("event", registry).validate({**_EVENT, "kind": "proposal.accepted", "value": 3, "ms": 1200})
+
+
+def test_ix_event_accepts_an_n2_cursor_path(registry: Registry) -> None:
+    event = {
+        **_EVENT,
+        "level": "n2",
+        "kind": "cursor",
+        "points": [[0, 0.1, 0.2, "row.open"], [100, 0.11, 0.2, "row.open"]],
+    }
+    _ix("event", registry).validate(event)
+
+
+def test_ix_batch_accepts_events_and_refuses_an_empty_one(registry: Registry) -> None:
+    _ix("batch", registry).validate({"events": [_EVENT]})
+    with pytest.raises(ValidationError):
+        _ix("batch", registry).validate({"events": []})
+
+
+@pytest.mark.parametrize("field", _STRING_FIELDS)
+@pytest.mark.parametrize(
+    "text",
+    [
+        "what the person typed",  # spaces: prose
+        "Row.Open",  # upper case
+        "rua das flores, 12",  # punctuation outside the id set
+        "https://host/path?q=secret",  # a URL with its query
+        "-leading-dash",
+        "a" * 81,  # longer than an id may be
+        "",
+    ],
+)
+def test_ix_event_refuses_free_text_in_every_string_field(
+    field: str, text: str, registry: Registry
+) -> None:
+    """The rule that keeps interaction data behavioural: no string field can
+    carry text a person entered, read or saw."""
+    with pytest.raises(ValidationError):
+        _ix("event", registry).validate({**_EVENT, field: text})
+
+
+def test_ix_event_refuses_free_text_in_a_cursor_point(registry: Registry) -> None:
+    event = {**_EVENT, "level": "n2", "points": [[0, 0.1, 0.2, "Hello world"]]}
+    with pytest.raises(ValidationError):
+        _ix("event", registry).validate(event)
+
+
+@pytest.mark.parametrize("extra", ["account_id", "text", "label", "url", "html"])
+def test_ix_event_refuses_any_field_it_does_not_list(extra: str, registry: Registry) -> None:
+    """No account from the browser (the receiver adds it from the session),
+    and no field an emitter adds on its own."""
+    with pytest.raises(ValidationError):
+        _ix("event", registry).validate({**_EVENT, extra: "x"})
+
+
+def test_ix_event_keeps_the_cursor_path_out_of_n1(registry: Registry) -> None:
+    with pytest.raises(ValidationError):
+        _ix("event", registry).validate({**_EVENT, "points": [[0, 0.1, 0.2, "row.open"]]})
+
+
+@pytest.mark.parametrize(
+    "point",
+    [
+        [0, 0.1, 0.2],  # no element
+        [0, 0.1, 0.2, "row.open", "extra"],
+        [-1, 0.1, 0.2, "row.open"],
+        [0, 1.5, 0.2, "row.open"],  # outside the window
+    ],
+)
+def test_ix_event_refuses_a_malformed_point(point: list[Any], registry: Registry) -> None:
+    with pytest.raises(ValidationError):
+        _ix("event", registry).validate({**_EVENT, "level": "n2", "points": [point]})
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"v": 2},
+        {"level": "n3"},
+        {"x": 1.01},
+        {"id": "not-a-uuid"},
+        {"session": "3FAE9C9E-0E34-4E0A-9F9D-6C9F6A0A2B11"},
+    ],
+)
+def test_ix_event_refuses_a_bad_value(change: dict[str, Any], registry: Registry) -> None:
+    with pytest.raises(ValidationError):
+        _ix("event", registry).validate({**_EVENT, **change})
+
+
+@pytest.mark.parametrize(
+    "missing",
+    ["v", "id", "at", "session", "seq", "surface", "screen", "build", "level", "kind", "vw", "vh"],
+)
+def test_ix_event_requires_its_fields(missing: str, registry: Registry) -> None:
+    event = {k: v for k, v in _EVENT.items() if k != missing}
+    with pytest.raises(ValidationError):
+        _ix("event", registry).validate(event)
