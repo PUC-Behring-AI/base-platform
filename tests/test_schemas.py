@@ -1004,7 +1004,7 @@ def test_ix_event_refuses_free_text_in_every_string_field(
 
 
 def test_ix_event_refuses_free_text_in_a_cursor_point(registry: Registry) -> None:
-    event = {**_EVENT, "level": "n2", "points": [[0, 0.1, 0.2, "Hello world"]]}
+    event = {**_EVENT, "level": "n2", "kind": "cursor", "points": [[0, 0.1, 0.2, "Hello world"]]}
     with pytest.raises(ValidationError):
         _ix("event", registry).validate(event)
 
@@ -1033,7 +1033,9 @@ def test_ix_event_keeps_the_cursor_path_out_of_n1(registry: Registry) -> None:
 )
 def test_ix_event_refuses_a_malformed_point(point: list[Any], registry: Registry) -> None:
     with pytest.raises(ValidationError):
-        _ix("event", registry).validate({**_EVENT, "level": "n2", "points": [point]})
+        _ix("event", registry).validate(
+            {**_EVENT, "level": "n2", "kind": "cursor", "points": [point]}
+        )
 
 
 @pytest.mark.parametrize(
@@ -1059,3 +1061,28 @@ def test_ix_event_requires_its_fields(missing: str, registry: Registry) -> None:
     event = {k: v for k, v in _EVENT.items() if k != missing}
     with pytest.raises(ValidationError):
         _ix("event", registry).validate(event)
+
+
+def test_ix_event_accepts_an_unmarked_target(registry: Registry) -> None:
+    """'unmarked': over no data-ix element; x and y are then within the window."""
+    _ix("event", registry).validate({**_EVENT, "target": "unmarked", "x": 0.9, "y": 0.1})
+    event = {**_EVENT, "level": "n2", "kind": "cursor", "points": [[0, 0.5, 0.5, "unmarked"]]}
+    _ix("event", registry).validate(event)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"level": "n1", "kind": "cursor"},  # cursor is n2 only
+        {
+            "level": "n2",
+            "kind": "click",
+            "points": [[0, 0.1, 0.2, "row.open"]],
+        },  # n2 is cursor only
+        {"level": "n2", "kind": "hover", "points": [[0, 0.1, 0.2, "row.open"]]},
+        {"level": "n2", "kind": "cursor"},  # a cursor event carries points
+    ],
+)
+def test_ix_event_keeps_n2_to_the_cursor_kind(change: dict[str, Any], registry: Registry) -> None:
+    with pytest.raises(ValidationError):
+        _ix("event", registry).validate({**_EVENT, **change})

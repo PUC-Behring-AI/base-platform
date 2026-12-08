@@ -20,7 +20,7 @@
     },
     "point": {
       "title": "one cursor sample: [dt ms since the event's 'at', x, y, element under the cursor]",
-      "description": "x and y within the window, 0 to 1. The ten-a-second ceiling (dt never decreasing, at least 100 ms apart) spans items, so the receiver checks it; a schema item cannot see its neighbour.",
+      "description": "x and y from 0 to 1: within the element, or within the window when the element is the fixed id 'unmarked' (no data-ix under the cursor). The ten-a-second ceiling (dt never decreasing, at least 100 ms apart) spans items, so the receiver checks it; a schema item cannot see its neighbour.",
       "type": "array",
       "prefixItems": [
         { "type": "integer", "minimum": 0 },
@@ -46,13 +46,13 @@
         "level": { "enum": ["n1", "n2"] },
         "kind": {
           "$ref": "#/$defs/id",
-          "description": "A base kind (nav, click, visible, scroll, focus, blur, hover, error, upload) or an instance kind, which carries a dot: <domain>.<verb>."
+          "description": "A base kind (nav, click, visible, scroll, focus, blur, hover, error, upload, cursor) or an instance kind, which carries a dot: <domain>.<verb>."
         },
         "target": { "$ref": "#/$defs/id", "description": "the element's data-ix id" },
         "object_type": { "$ref": "#/$defs/id" },
         "object_id": { "$ref": "#/$defs/id" },
-        "x": { "$ref": "#/$defs/unit", "description": "within target" },
-        "y": { "$ref": "#/$defs/unit", "description": "within target" },
+        "x": { "$ref": "#/$defs/unit", "description": "within target; within the window when target is 'unmarked'" },
+        "y": { "$ref": "#/$defs/unit", "description": "within target; within the window when target is 'unmarked'" },
         "vw": { "type": "integer", "minimum": 0 },
         "vh": { "type": "integer", "minimum": 0 },
         "ms": { "type": "integer", "minimum": 0 },
@@ -71,6 +71,15 @@
         {
           "if": { "properties": { "level": { "const": "n1" } } },
           "then": { "not": { "required": ["points"] } }
+        },
+        {
+          "description": "n2 is the cursor's path and nothing else: an n2 event is kind 'cursor', and a 'cursor' event is n2 and carries points. 'hover' (an n1 dwell on a marked element) is a different kind.",
+          "if": { "properties": { "level": { "const": "n2" } }, "required": ["level"] },
+          "then": { "properties": { "kind": { "const": "cursor" } }, "required": ["points"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "cursor" } }, "required": ["kind"] },
+          "then": { "properties": { "level": { "const": "n2" } } }
         }
       ]
     },

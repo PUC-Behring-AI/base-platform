@@ -423,8 +423,10 @@ events an instance names (a proposal shown, accepted, overridden or dismissed;
 a source opened or rated). Two levels:
 
 - **`n1`**: the events above.
-- **`n2`**: the cursor's path, at most ten points a second while it moves,
-  each with the element under it. A path can identify a person, so `n2` is
+- **`n2`**: the cursor's path, and nothing else: every `n2` event is kind
+  `cursor` and carries `points`, and a `cursor` event is always `n2`. (`hover`
+  is the `n1` kind for resting on a marked element.) At most ten points a
+  second while it moves, each with the element under it. A path can identify a person, so `n2` is
   switched on and kept apart from `n1`.
 
 **Fields.**
@@ -440,14 +442,18 @@ a source opened or rated). Two levels:
 | `screen` | yes | which screen of that surface |
 | `build` | yes | which build served the screen, so a position is read against the layout it was taken on |
 | `level` | yes | `n1` or `n2` |
-| `kind` | yes | what happened: a base kind (`nav`, `click`, `visible`, `scroll`, `focus`, `blur`, `hover`, `error`, `upload`) or an instance kind, which carries a dot (`<domain>.<verb>`) |
+| `kind` | yes | what happened: a base kind (`nav`, `click`, `visible`, `scroll`, `focus`, `blur`, `hover`, `error`, `upload`, `cursor`) or an instance kind, which carries a dot (`<domain>.<verb>`) |
 | `target` | no | the stable id of the element (its `data-ix` attribute) |
 | `object_type`, `object_id` | no | the domain object the event is about, by type and id |
-| `x`, `y` | no | position within `target`, from 0 to 1, so it survives a resized window |
+| `x`, `y` | no | position within `target`, from 0 to 1, so it survives a resized window; within the window when `target` is `unmarked` |
 | `vw`, `vh` | yes | the window's size in pixels |
 | `ms` | no | a duration: time visible, time hovered |
 | `value` | no | an id or a number: the option chosen, the scroll depth |
-| `points` | `n2` only | `[[dt, x, y, target], ...]`: `dt` in milliseconds since `at`, never decreasing, at least 100 apart; `x`, `y` within the window, from 0 to 1 |
+| `points` | `n2` only | `[[dt, x, y, target], ...]`: `dt` in milliseconds since `at`, never decreasing, at least 100 apart; `target` the element under the cursor; `x`, `y` from 0 to 1, within that element, or within the window when it is `unmarked` |
+
+**`unmarked`.** A fixed target id for a click or a cursor sample over no
+element with a `data-ix` id. Its `x`, `y` are within the window; with any other
+target they are within that element.
 
 A batch is `{"events": [...]}`. The receiver accepts the batch whole or refuses
 it whole, with `400` and the first offending field; it never keeps the valid
