@@ -22,7 +22,7 @@ minor carries breaking changes.
 ### Added
 
 - **ADR-018: an admin surface is a service of its own in the interface layer, and its arrows are listed** (base-platform#118). Off by default; the edge sends `/admin/*` and `/api/admin/*` to it; it checks `role == admin` on every call from the server-side session; it alone, besides the operator command, reaches C5, with a credential of its own; its arrows are C5, the layer's own database and the read-only readers listed in `admin.readers`. Admin routes in the BFF and an operator-only admin were weighed and discarded. Outbound email and single sign-on are left to their own decisions.
-- **`ix-event/v1`, the interaction event contract** (`docs/CONTRACTS.md`, `schemas/ix_event.schema.json`). Browser to its own interface, never across layers. Every string matches `^[a-z0-9][a-z0-9._:-]{0,79}$`, so no field carries free text; the browser sends no account; `n2` (the cursor's path) is kept apart from `n1`; no C4 metric carries an event's fields. Not `BREAKING`: new, nothing relied on it.
+- **`ix-event/v1`, the interaction event contract** (`docs/CONTRACTS.md`, `schemas/ix_event.schema.json`). Browser to its own interface, never across layers. Every string matches `^[a-z0-9][a-z0-9._:-]{0,79}$`, so no field carries free text; the browser sends no account; `n2` is the cursor's path only, the base kind `cursor` with `points`, kept apart from `n1` (where `hover` is the dwell on a marked element); the fixed target `unmarked` puts `x`, `y` in window coordinates instead of the element's; no C4 metric carries an event's fields. Not `BREAKING`: new, nothing relied on it.
 
 ### Changed
 
