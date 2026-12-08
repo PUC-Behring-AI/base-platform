@@ -227,3 +227,17 @@ def test_instance_release_named_gateway_refused(tmp_path, env):
     )
     assert result.returncode != 0
     assert "release gateway: the base already has a release by that name" in result.stderr
+
+
+@needs_helmfile
+def test_eks_account_store_admits_the_admin_service_and_the_gate(tmp_path):
+    """ADR-018's admin service and the workspace gate reach the interface
+    database; an instance cannot add a component to this list (#134)."""
+    result = _helmfile(_eks_instance(tmp_path), "build")
+    assert result.returncode == 0, result.stderr
+    values = _releases(result.stdout)["interface/interface-accounts-db"]["values"][0]
+    expressions = values["allowFrom"][0]["podSelector"]["matchExpressions"]
+    components = next(e["values"] for e in expressions if e["key"] == "app.kubernetes.io/component")
+    assert {"identity-sidecar", "accounts-migrate", "bff", "admin", "workspace-gate"} == set(
+        components
+    )

@@ -141,12 +141,16 @@ releases:
           database: interface_owner
           existingSecret: k8s-secrets
           passwordKey: ACCOUNTS_DB_OWNER_PASSWORD
+        # admin (ADR-018) reads sessions and accounts and writes its own tables;
+        # workspace-gate writes interaction events with an insert-only role.
+        # Both are off by default in the interface chart, so admitting them
+        # here opens nothing until the instance enables them (#134).
         allowFrom:
           - podSelector:
               matchExpressions:
                 - {key: app.kubernetes.io/name, operator: In, values: [base-interface]}
                 - {key: app.kubernetes.io/instance, operator: In, values: [interface]}
-                - {key: app.kubernetes.io/component, operator: In, values: [identity-sidecar, accounts-migrate, bff]}
+                - {key: app.kubernetes.io/component, operator: In, values: [identity-sidecar, accounts-migrate, bff, admin, workspace-gate]}
 
   - name: inference-db
     namespace: inference
