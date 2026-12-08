@@ -779,7 +779,9 @@ the same image, its own Deployment, its own process.
      tables the admin service owns (an append-only record of every change it
      makes, the live overrides of the settings an instance declares, and the
      interaction events of `ix-event/v1`, read for the admin's views);
-  3. the read-only readers the deployment lists in `admin.readers`, each a
+  3. the read-only readers the deployment enables in the interface chart
+     (today one: `admin.provenanceReader`; the first draft named a generic
+     `admin.readers` list, which the chart did not need), each a
      service that answers questions about the deployment itself (what was
      deployed, whether a backup was kept), never product data.
 
