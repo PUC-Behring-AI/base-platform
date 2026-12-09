@@ -19,6 +19,12 @@ minor carries breaking changes.
 
 ## [Unreleased]
 
+## [0.17.0] — 2026-12-09
+
+### Removed
+
+- **BREAKING** — **base-interface: the shell's `/admin` page and `adminSections`** (base-interface#84). The admin console becomes a separate app with its own link, built as a separate React module plugged into an instance. As a route inside the shell, every change to the console needed a base release and an instance change. Removed: the page with its Interaction and Configuration sections, the admin link, `AdminSection`, `adminSections`, `BASE_ADMIN_SECTIONS`, the UI helpers (`Card`, `duration`, `Failure`, `Loaded`, `Load`, `percent`, `useLoad`), the `admin.*`, `ix.*` and `cfg.*` messages, and the admin service's `/admin` page routes (and `ADMIN_SHELL_DIR`). The edge sends only `/api/admin/*` to the admin service now. Kept: the admin service and its API, the shell's client for it (`adminCall`, `AdminError`, `admin`, `surfacesOf`), and the capture (`useCapture`, `capture`, `ix-capture`). `/admin` stays reserved for the separate console's link. An instance drops `adminSections` from `defineInstance`, and any override of a removed message key, before pinning this version. ADR-018 now says the edge routes `/api/admin/*` only.
+
 ## [0.16.1] — 2026-12-08
 
 ### Fixed
