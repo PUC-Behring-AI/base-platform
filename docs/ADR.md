@@ -758,9 +758,14 @@ the server.
 default, and the engine an admin service (`base-interface`, `app/admin/`):
 the same image, its own Deployment, its own process.
 
-- **The edge routes `/admin/*` and `/api/admin/*` to it**, on the shell's
-  origin, so the session cookie and `SameSite=Strict` already apply. The BFF
-  serves none of it.
+- **The edge routes `/api/admin/*` to it**, on the shell's origin, so the
+  session cookie and `SameSite=Strict` already apply. The BFF serves none of
+  it. Until 0.17.0 it also took `/admin/*` and served the shell's admin page
+  there; 0.17.0 removed that page (base-interface#84): the console is a
+  separate app an instance builds, with its own link, so changing it needs
+  neither a base release nor a change to the product shell. A console on
+  another origin brings its own sign-in, as the workspace gate does; the
+  rules below hold for it unchanged.
 - **It checks the role on every call, from the server-side session.** It reads
   `sessions` and `accounts` with a read-only role, as the BFF does, and every
   route passes through one `require_admin` check: no session is `401`, a
