@@ -145,12 +145,15 @@ releases:
         # workspace-gate writes interaction events with an insert-only role.
         # Both are off by default in the interface chart, so admitting them
         # here opens nothing until the instance enables them (#134).
+        # console-bff (0.18.0, base-interface#87) is the BFF a second time, for
+        # an operations console on its own origin: it reads sessions and
+        # accounts exactly as bff does, and is off by default too.
         allowFrom:
           - podSelector:
               matchExpressions:
                 - {key: app.kubernetes.io/name, operator: In, values: [base-interface]}
                 - {key: app.kubernetes.io/instance, operator: In, values: [interface]}
-                - {key: app.kubernetes.io/component, operator: In, values: [identity-sidecar, accounts-migrate, bff, admin, workspace-gate]}
+                - {key: app.kubernetes.io/component, operator: In, values: [identity-sidecar, accounts-migrate, bff, console-bff, admin, workspace-gate]}
 
   - name: inference-db
     namespace: inference
