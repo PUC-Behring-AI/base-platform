@@ -765,7 +765,14 @@ the same image, its own Deployment, its own process.
   separate app an instance builds, with its own link, so changing it needs
   neither a base release nor a change to the product shell. A console on
   another origin brings its own sign-in, as the workspace gate does; the
-  rules below hold for it unchanged.
+  rules below hold for it unchanged. Since 0.18.0 the interface chart can
+  serve that console itself (`console:`, base-interface#87): a second BFF
+  (`console-bff`, same image and environment, its own static folder, origin
+  and host-only cookie) behind a second edge port. With it on, the admin API
+  is called from one origin only: the edge routes `/api/admin/*` on the
+  console's port alone and the admin service accepts the console's origin
+  alone, so the shell's pages can no longer change admin state. The arrows do
+  not change: the edge is still the admin service's only caller.
 - **It checks the role on every call, from the server-side session.** It reads
   `sessions` and `accounts` with a read-only role, as the BFF does, and every
   route passes through one `require_admin` check: no session is `401`, a
