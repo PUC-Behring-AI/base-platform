@@ -19,6 +19,29 @@ minor carries breaking changes.
 
 ## [Unreleased]
 
+## [0.18.0] — 2026-12-10
+
+### Added
+
+- **base-interface: an operations console on its own origin** (`console:` in
+  the interface chart, off by default; base-interface#87). On, the chart runs
+  the BFF a second time (`console-bff`: same image and environment, its own
+  static folder `console.shellDir`, default `/srv/console`, its own origin and
+  host-only cookie) behind a second edge port, for an app the instance builds.
+  Required when on: `console.publicOrigin` (different from `bff.publicOrigin`),
+  `console.hostnames`, `admin.enabled`; `bff.cookieDomain` must not cover the
+  console host. Off, the render is byte for byte 0.17.0's.
+- **base-platform: the accounts database admits `console-bff`** (#139), off
+  until an instance turns the console on.
+
+### Changed
+
+- **With the console on, the admin API answers one origin** (ADR-018): the
+  edge routes `/api/admin/*` on the console's port only, and the admin service
+  accepts the console's origin only. The shell's pages can no longer change
+  admin state. An instance that turns the console on must serve its admin UI
+  from the console origin. Off, nothing changes.
+
 ## [0.17.0] — 2026-12-09
 
 ### Removed
