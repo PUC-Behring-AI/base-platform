@@ -132,7 +132,10 @@ step "registry"
 "$ROOT/scripts/k8s-registry.sh"
 
 step "cluster $CLUSTER"
-if ! kind get clusters | grep -qx "$CLUSTER"; then
+# grep -q reads from a here-string, not a pipe: under pipefail an early exit of
+# grep -q can fail the producer with SIGPIPE and turn "found" into "not found"
+# (shellcheck SC2337, flagged from shellcheck 0.12).
+if ! grep -qx "$CLUSTER" <<<"$(kind get clusters)"; then
     kind create cluster --config "$ROOT/deploy/kind/cluster.yaml"
 fi
 for node in $(kind get nodes --name "$CLUSTER"); do
@@ -246,8 +249,8 @@ fi
 
 # ── 4. Images, releases, tests ──────────────────────────────────────────────
 
-KIND_NETWORK_CIDR="$(docker network inspect kind \
-    --format '{{range .IPAM.Config}}{{println .Subnet}}{{end}}' | grep -m1 '\.')" ||
+KIND_NETWORK_CIDR="$(grep -m1 '\.' <<<"$(docker network inspect kind \
+    --format '{{range .IPAM.Config}}{{println .Subnet}}{{end}}')")" ||
     die "the kind docker network has no IPv4 subnet"
 K8S_INSTANCE_DIR="$INSTANCE"
 export KIND_NETWORK_CIDR K8S_INSTANCE_DIR

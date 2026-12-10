@@ -33,7 +33,8 @@ case "${1:-}" in
     *) die "usage: scripts/k8s-down.sh [--delete]" ;;
 esac
 
-if ! kind get clusters | grep -qx base; then
+# A here-string, not a pipe: see k8s-up.sh (shellcheck SC2337).
+if ! grep -qx base <<<"$(kind get clusters)"; then
     echo "no kind cluster base"
 elif [ "$delete" -eq 1 ]; then
     kind delete cluster --name base
@@ -65,7 +66,7 @@ if [ "$delete" -eq 1 ]; then
     pidfile="$STATE/cloud-provider-kind.pid"
     if [ -f "$pidfile" ]; then
         pid="$(cat "$pidfile")"
-        if ps -o command= -p "$pid" | grep -Eq '^([^ ]*/)?cloud-provider-kind( |$)'; then
+        if grep -Eq '^([^ ]*/)?cloud-provider-kind( |$)' <<<"$(ps -o command= -p "$pid")"; then
             kill "$pid"
             echo "stopped cloud-provider-kind (pid $pid)"
         fi
