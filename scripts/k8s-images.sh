@@ -54,8 +54,9 @@ done < "$INSTANCE/images.txt"
 # Every image the releases name that is not built above comes from a public
 # registry: its index must list the node's platform.
 K8S_INSTANCE_DIR="$INSTANCE"
-KIND_NETWORK_CIDR="${KIND_NETWORK_CIDR:-$(docker network inspect kind \
-    --format '{{range .IPAM.Config}}{{println .Subnet}}{{end}}' | grep -m1 '\.')}"
+# A here-string, not a pipe: see k8s-up.sh (shellcheck SC2337).
+KIND_NETWORK_CIDR="${KIND_NETWORK_CIDR:-$(grep -m1 '\.' <<<"$(docker network inspect kind \
+    --format '{{range .IPAM.Config}}{{println .Subnet}}{{end}}')")}"
 export BASE_ROOT K8S_INSTANCE_DIR KIND_NETWORK_CIDR
 images="$(helmfile -f "$ROOT/deploy/helmfile/helmfile.yaml.gotmpl" -e kind template \
     --skip-deps | sed -n 's/^ *image: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' | sort -u)" ||
