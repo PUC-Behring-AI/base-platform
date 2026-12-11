@@ -19,6 +19,34 @@ minor carries breaking changes.
 
 ## [Unreleased]
 
+## [0.21.0] — 2026-12-11
+
+### Added
+
+- **Model spend by person and by login session** (admin console spec §3.4):
+  - base-interface: the workspace gate issues each person's own gateway key
+    when it creates their pod (alias `ws-` + 20 hex of sha256(account_id),
+    `key_type: llm_api`) and revokes it before deleting their pod or once
+    their account is disabled or removed (the reaper, within 60 s). It uses
+    an issuer key limited to `/key/generate` and `/key/delete`, never the
+    gateway's master key; a failed issue refuses the pod
+    (`503 key_issue_failed`). Chart block `workspace.gatewayKey`; the shared
+    key leaves the workspace template (the chart refuses it). Schema step 9
+    (`workspace_ended_keys`) (base-interface#97).
+  - base-interface: the admin service reads spend through a read-only
+    database URL (`admin.spend`): `spend` (`usd`, `calls`, `tokens`) on
+    `/people`, `/people/{id}` and `/sessions/{id}`, and
+    `GET /api/admin/spend` with the calls behind each number (recorded in
+    `admin_views`). `null` when not configured; `503 spend_unavailable`
+    when configured and unreachable. A person's spend is their agents'
+    calls (`end_user`) plus their workspace key's (by alias); a session's
+    is its agents' calls only: the workspace pod's calls carry no session.
+  - base-inference: `spendReader` creates the `spend_reader` role (login
+    only, `SELECT` on the spend log and on four columns of the key tables,
+    checked against the catalog after every run) through a hook Job, and
+    admits the interface layer's admin pod to the gateway's database
+    (base-inference#149).
+
 ## [0.20.0] — 2026-12-11
 
 ### Added
