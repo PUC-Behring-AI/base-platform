@@ -88,6 +88,11 @@ instance-defined, and each instance keeps its payload schemas in
   are asserted by the backend-for-frontend. `agents` trusts them because the
   backend-for-frontend is the only process that can reach it. They are never
   taken from the browser.
+- **Login session** (since 0.19.0, ADR-019). `X-Session-Id` carries the
+  caller's login session: a UUID the backend-for-frontend mints at sign-in and
+  keeps on the server-side session, never the cookie or its hash. Optional:
+  absent on calls with no login session. `agents` puts it in the identity as
+  `session_id` and in every C6 record it emits (`actor`).
 - **Every response carries a `classification`.** A screen must know what it is
   showing. An answer built from classified evidence carries that evidence's
   class, and nothing in the interface may lower it.
@@ -313,7 +318,8 @@ Three properties this contract requires, and each has a reason:
 only `agents`. So the read goes interface → `agents` (C3) → `knowledge`:
 
 - **A query names at least one filter**: the request it is about, a record
-  (collection plus id), or a time window, with a bounded `limit`. A query with
+  (collection plus id), a time window, or (since 0.19.0) the actor's account or
+  login session (`account_id`, `session_id`, ADR-019), with a bounded `limit`. A query with
   no filter would make the provenance store the widest read path in the system.
 - **Every record comes back under its own classification.** A record about
   confidential evidence is confidential to read.

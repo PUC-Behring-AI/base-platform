@@ -16,7 +16,9 @@
             "collection": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
             "record_id": { "type": "string", "minLength": 1 },
             "since": { "type": "string", "format": "date-time" },
-            "until": { "type": "string", "format": "date-time" }
+            "until": { "type": "string", "format": "date-time" },
+            "account_id": { "type": "string", "minLength": 1, "description": "Records whose actor is this account (ADR-019); a filter on its own." },
+            "session_id": { "type": "string", "format": "uuid", "description": "Records whose actor's login session is this one (ADR-019); a filter on its own." }
           },
           "minProperties": 1,
           "dependentRequired": { "record_id": ["collection"] },
