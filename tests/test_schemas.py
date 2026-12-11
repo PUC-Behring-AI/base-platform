@@ -1086,3 +1086,43 @@ def test_ix_event_accepts_an_unmarked_target(registry: Registry) -> None:
 def test_ix_event_keeps_n2_to_the_cursor_kind(change: dict[str, Any], registry: Registry) -> None:
     with pytest.raises(ValidationError):
         _ix("event", registry).validate({**_EVENT, **change})
+
+
+# ── The login session (ADR-019, 0.19.0): optional everywhere ───────────
+
+_SID = "6f1c2b8e-4a3d-4e9b-9c1a-2d7e5f0a8b44"
+
+
+def test_c3_identity_takes_an_optional_login_session(registry: Registry) -> None:
+    _c3("identity", registry).validate({"account_id": "acct-1", "roles": ["user"]})
+    _c3("identity", registry).validate(
+        {"account_id": "acct-1", "roles": ["user"], "session_id": _SID}
+    )
+    with pytest.raises(ValidationError):
+        _c3("identity", registry).validate(
+            # formats are annotations here (no format checker), so the type is what binds
+            {"account_id": "acct-1", "roles": ["user"], "session_id": 42}
+        )
+
+
+def test_c6_provenance_takes_an_optional_actor(
+    schemas: dict[str, Any], registry: Registry
+) -> None:
+    v = _validator(schemas["https://schemas.base.internal/c6_provenance.schema.json"], registry)
+    v.validate(_valid_c6_instance())  # a record from before 0.19.0, or a system job
+    v.validate({**_valid_c6_instance(), "actor": {"account_id": "acct-1"}})
+    v.validate({**_valid_c6_instance(), "actor": {"account_id": "acct-1", "session_id": _SID}})
+
+
+def test_c6_provenance_refuses_an_actor_without_its_account_or_with_more(
+    schemas: dict[str, Any], registry: Registry
+) -> None:
+    v = _validator(schemas["https://schemas.base.internal/c6_provenance.schema.json"], registry)
+    for actor in ({"session_id": _SID}, {"account_id": "acct-1", "name": "A Person"}):
+        with pytest.raises(ValidationError):
+            v.validate({**_valid_c6_instance(), "actor": actor})
+
+
+def test_c6_query_reads_by_account_or_by_login_session_alone(registry: Registry) -> None:
+    for f in ({"account_id": "acct-1"}, {"session_id": _SID}):
+        _c6q("query", registry).validate({"request_id": _RID, "filter": f, "limit": 50})

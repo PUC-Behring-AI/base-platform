@@ -21,6 +21,16 @@
         "payload": {
           "type": "object",
           "description": "What this layer actually did: for knowledge, which passages were returned; for agents, which evidence was used, which model was addressed, and which key policy the request ran under; for inference, which model and credential actually served the request; for interface, which account initiated it. Free-form because it is layer-specific — the envelope and the classification are what the base enforces, not the payload's internal shape."
+        },
+        "actor": {
+          "type": "object",
+          "description": "Who the request was made for (ADR-019), from C3's identity: the pseudonymous account and, when the call had one, the login session. Optional since 0.19.0: older records stay valid, and a record with no caller (a system job) leaves it out. A pseudonym only: the interface alone maps it to a person.",
+          "properties": {
+            "account_id": { "type": "string", "minLength": 1 },
+            "session_id": { "type": "string", "format": "uuid" }
+          },
+          "required": ["account_id"],
+          "additionalProperties": false
         }
       },
       "required": ["request_id", "emitted_at", "emitted_by", "classification", "payload"],

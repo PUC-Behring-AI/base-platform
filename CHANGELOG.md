@@ -19,6 +19,17 @@ minor carries breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- **The login session, carried across the layers** (ADR-019). `BREAKING` by
+  definition (contracts C3 and C6 change), though every addition is optional
+  and an instance has nothing to change to pin it:
+  - C3: the backend-for-frontend sends `X-Session-Id`, and the `identity`
+    definition gains an optional `session_id`.
+  - C6: a record gains an optional `actor` (`account_id`, and `session_id`
+    when the call had one); `c6_query`'s filter gains `account_id` and
+    `session_id`, each a filter on its own.
+
 ## [0.18.0] — 2026-12-10
 
 ### Added

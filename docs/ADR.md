@@ -863,3 +863,45 @@ on the account table, the thing ADR-010 exists to stop.
 - Not `BREAKING` by itself: with `admin.enabled: false`, nothing renders and no
   credential is added. The C5 additions are a contract change, and are marked
   as such in the changelog.
+
+## ADR-019: A login session has an id of its own, carried by every layer
+
+**Context.** An operator reading how the product is used asks "what did this
+person do in this sign-in": the screens they used, the decisions the agents
+recorded, the model calls made for them. Nothing answered it. The interface
+keeps a session only as a hash of the cookie, which must never leave the
+accounts database; the browser's tab session crosses sign-ins and never
+reaches the server; C6 records named no one; the gateway's spend named a key,
+not a person. Each layer could say "a request", none "this sign-in".
+
+**Decision.** The sign-in gets an id, and the id travels with the identity.
+
+- **Minted at sign-in.** The backend-for-frontend creates a UUID when an
+  account signs in, keeps it on the server-side session and records the
+  sign-in in an append-only `login_sessions` table: account, host, start,
+  last seen, end and why it ended (logout, idle, max age, ended by an admin).
+  Logging out ends the row, never deletes it. No cookie and no address in it.
+- **Carried as identity.** C3 gains the `X-Session-Id` header beside
+  `X-Account-Id`, asserted by the backend-for-frontend from the server-side
+  session, never from the browser. `agents` keeps it in the call's identity.
+- **Recorded where the layers already record.** Every C6 record `agents`
+  emits carries `actor: {account_id, session_id}`; `knowledge` stores and
+  indexes both and `c6_query` filters by either. Interaction events are
+  stamped with the sender's session at ingestion, so the browser's event
+  format does not change. Model calls carry the account as `user` and the
+  session in `metadata`, so spend can be read per person.
+- **Optional everywhere.** A call with no sign-in behind it (a system job, a
+  backend-for-frontend of an older version) sends none, and every reader
+  treats "no session" as a value, not an error.
+
+**Rejected.** The cookie hash as the id: it is a credential's digest and must
+stay in the accounts database. The browser's tab session: it crosses sign-ins
+and never reaches the server. A new arrow from the admin service to `agents`
+or `knowledge` to read C6 by session: an operations console reads C6 the way
+every audit view does, through its own backend-for-frontend and C3 (ADR-018's
+arrows do not change).
+
+**Consequences.** C3 and C6 change (minor, optional fields), so the release is
+marked `BREAKING` by the rule of this file's changelog even though an instance
+has nothing to change. A session is a pseudonymous account plus a UUID; mapping
+either to a person stays inside the interface.
