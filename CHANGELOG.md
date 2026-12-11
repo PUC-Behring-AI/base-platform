@@ -19,6 +19,8 @@ minor carries breaking changes.
 
 ## [Unreleased]
 
+## [0.19.0] — 2026-12-11
+
 ### Added
 
 - **The login session, carried across the layers** (ADR-019). `BREAKING` by
@@ -29,6 +31,35 @@ minor carries breaking changes.
   - C6: a record gains an optional `actor` (`account_id`, and `session_id`
     when the call had one); `c6_query`'s filter gains `account_id` and
     `session_id`, each a filter on its own.
+  - base-interface: every sign-in gets a UUID and a row in the append-only
+    `login_sessions` (account, host, start, last seen, end and why it ended:
+    `logout`, `idle`, `max_age`, `admin`); both BFFs send `X-Session-Id`;
+    `ix_events` are stamped with the sender's session at ingestion (BFF and
+    workspace gate); the admin API gains `GET /api/admin/sessions` and
+    `/api/admin/sessions/{id}`, and its four interaction views a `session`
+    filter (base-interface#92).
+  - base-knowledge: `c6_provenance` stores the actor's account and session
+    (migration 2, forward-only, indexed) and the C6 query filters by either
+    (base-knowledge#71).
+  - base-agents: every C6 record the engine emits carries `actor`, jobs keep
+    the starting call's identity, and every gateway call carries
+    `user = account_id` and `metadata.session_id` (base-agents#68).
+- **base-interface: the console signs in admins only** (`console.loginRoles`,
+  default `[admin]`, sets `BFF_LOGIN_ROLES` on the console's BFF; base-interface#91).
+  Any other role gets `403 role_refused`, no cookie and no session. An empty
+  list fails the render. The shell's BFF accepts every role, as before.
+
+### Changed
+
+- base-interface: deleting a session must declare why
+  (`interface.end_reason` in the deleting transaction); a delete without it
+  fails, so no code path ends a sign-in without a record. The database
+  functions `ix_record`, `ix_read` and `ix_unreadable` take the session: during
+  a rolling upgrade an older replica's event posts fail until it is replaced.
+- base-agents: `InferenceClient.complete` takes the caller's `actor`; an
+  implementation outside the engine must add it.
+- base-interface: `/auth/me` also returns the session's `session_id` (an id,
+  not a credential), which the workspace gate needs to stamp events.
 
 ## [0.18.0] — 2026-12-10
 
