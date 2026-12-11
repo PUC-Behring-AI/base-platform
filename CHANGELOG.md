@@ -19,6 +19,31 @@ minor carries breaking changes.
 
 ## [Unreleased]
 
+## [0.20.0] — 2026-12-11
+
+### Added
+
+- **base-interface: real names for admins, and every look recorded**
+  (base-interface#94; spec of the admin console §3.3):
+  - `ix_resolve(pseudonym)`: the one door from a pseudonym to an account and
+    its name, `SECURITY DEFINER`, executable by the admin service only; the
+    admin service still cannot read `participants`.
+  - `admin_views`, append-only: who (account and login session) read which
+    person, session or list, through which view, when. Every read of a
+    person or a session is recorded before it is answered; if the record
+    fails, the read fails (`500 view_not_recorded`).
+  - Admin API: `GET /api/admin/people`, `/people/{account_id}`,
+    `/participants/{pseudonym}`, `/views`; `display_name` on login sessions;
+    an `account` filter on the four interaction views.
+  - Schema step 7 → 8 (forward-only).
+
+### Fixed
+
+- base-agents: the engine's network policy admits the console's BFF
+  (`component: console-bff`) besides the shell's. base-interface already
+  opened that egress, so every console provenance read timed out
+  (`504 agents_timeout`) (base-agents#70).
+
 ## [0.19.0] — 2026-12-11
 
 ### Added
