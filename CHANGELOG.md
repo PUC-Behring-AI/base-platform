@@ -19,6 +19,26 @@ minor carries breaking changes.
 
 ## [Unreleased]
 
+## [0.22.0] — 2026-12-12
+
+### Added
+
+- **Replay of a login session** (admin console spec, slice 5):
+  base-interface's admin API answers `GET /sessions/{id}/replay` with the
+  session and every interaction event of its tabs in time order (surface,
+  kind, screen, build, tab session, position, viewport, target), with
+  `X-Ix-Unreadable` counting rows that failed to decode. The read is
+  recorded in `admin_views` like the other reads of a person's data. Nothing
+  to configure: the route rides on the interaction store the admin already
+  reads.
+
+### Fixed
+
+- base-interface and base-knowledge test fixtures remove the throwaway
+  Postgres container together with its anonymous volume (`docker rm -fv`);
+  each test run left one volume behind, and 135 of them filled a
+  developer's disk.
+
 ## [0.21.0] — 2026-12-11
 
 ### Added
