@@ -27,7 +27,8 @@ permissions:
 jobs:
   dispatch:
     if: github.event_name == 'schedule'
-    runs-on: ubuntu-latest
+    # CodeBuild runner (deploy/ci in the instance repository): GitHub-hosted minutes are refused since 2026-12; single-label suffix form only.
+    runs-on: codebuild-gha-linux-${{ github.run_id }}-${{ github.run_attempt }}
     permissions:
       actions: write
     steps:
@@ -46,7 +47,8 @@ jobs:
   report:
     needs: harmony
     if: failure()
-    runs-on: ubuntu-latest
+    # CodeBuild runner (deploy/ci in the instance repository): GitHub-hosted minutes are refused since 2026-12; single-label suffix form only.
+    runs-on: codebuild-gha-linux-${{ github.run_id }}-${{ github.run_attempt }}
     permissions:
       issues: write
     env:
