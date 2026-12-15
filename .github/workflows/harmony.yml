@@ -47,6 +47,19 @@ jobs:
   harmony:
     # CodeBuild runner (deploy/ci in the instance repository): GitHub-hosted minutes are refused since 2026-12; single-label suffix form only. Medium: the job runs kind, builds containers or the full gate suite (7 GB, 4 vCPU).
     runs-on: codebuild-gha-linux-${{ github.run_id }}-${{ github.run_attempt }}-ubuntu-7.0-medium
+    # setup-python's builds carry an absolute RPATH to
+    # /opt/hostedtoolcache/Python/<version>/x64/lib. The CodeBuild runner's
+    # tool cache is under _work/_tool instead, so the python found libpython
+    # only through LD_LIBRARY_PATH, and every test that runs sys.executable
+    # with a scrubbed environment died with "libpython3.13.so.1.0: cannot open
+    # shared object file" (base-inference's render and instance tests,
+    # base-platform's k8s-test check). Installing into /opt/hostedtoolcache
+    # (the job runs as root) puts libpython where the RPATH looks.
+    # Rejected: the image's own python, as base-inference's gate does: it is
+    # 3.11 and base-knowledge needs >= 3.12; LD_LIBRARY_PATH on the job: the
+    # tests scrub it again.
+    env:
+      AGENT_TOOLSDIRECTORY: /opt/hostedtoolcache
     steps:
       - name: Check out the repository under test
         uses: actions/checkout@v4
@@ -126,6 +139,38 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+
+      # Proves the job-level AGENT_TOOLSDIRECTORY took: the python on PATH
+      # loads libpython with no LD_LIBRARY_PATH, the way the scrubbed-env
+      # tests start it. Failing here names the cause instead of 15 tests later.
+      - name: Check that python runs with an empty environment
+        run: |
+          set -euo pipefail
+          py="$(command -v python3)"
+          echo "python3 on PATH: $py"
+          env -i "$py" -c 'import sys; print("runs with an empty environment:", sys.version.split()[0])'
+
+      # Two things the gates need that the CodeBuild container (ubuntu
+      # standard:7.0) lacks, where GitHub's ubuntu image has them:
+      # 1. Tests start `python3` with PATH=/usr/bin:/bin, which finds the
+      #    system python (3.10, no pip), not the one above: give it pyyaml from
+      #    the distro package, as GitHub's image ships it.
+      # 2. base-inference's fake_litellm.py binds ::1 as well as 127.0.0.1
+      #    (colleague.sh calls localhost, which is ::1 first on macOS); the
+      #    container has IPv6 loopback disabled, and 12 of its tests errored
+      #    with "fake_litellm.py exited before binding a port". Enabling it is a
+      #    precondition, so failing to enable it fails the job here.
+      # The same preparation as base-inference's own gate.
+      - name: Prepare the runner for the scrubbed-environment tests
+        run: |
+          set -euo pipefail
+          bare="$(env -i /bin/sh -c 'command -v python3')"
+          echo "python3 with an empty environment: $bare ($("$bare" --version))"
+          apt-get update -qq
+          apt-get install -y -qq python3-yaml
+          "$bare" -c 'import yaml; print("pyyaml", yaml.__version__)'
+          sysctl -w net.ipv6.conf.all.disable_ipv6=0 net.ipv6.conf.lo.disable_ipv6=0
+          python3 -c "import socket; s = socket.socket(socket.AF_INET6); s.bind(('::1', 0)); print('::1 bindable')"
 
       # A sibling with a package.json is checked by the gate's Node step,
       # which fails unless the installed Node major equals that sibling's
