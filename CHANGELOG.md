@@ -19,6 +19,22 @@ minor carries breaking changes.
 
 ## [Unreleased]
 
+## [0.23.0] — 2026-12-15
+
+### Changed
+
+- **Every CI job of the five base repositories runs on the organisation's AWS
+  CodeBuild runner** (`gate`, `harmony`, `issue-hygiene` and `system-kind` in
+  base-platform; the gate and chart checks in the four engines). No change to
+  what the base ships or to any contract; an instance pins 0.23.0 like any
+  other version.
+- base-platform's harmony workflow prepares the CodeBuild container before it
+  runs: IPv6 loopback and the system Python. The engines call that workflow at
+  `@main`, so the preparation reaches them without a change of their own.
+- base-inference: the tests skip the non-root refusal check when the job runs as
+  root, and the CodeBuild container gets the distro `pyyaml` and the image's
+  Python for the scrubbed-environment tests.
+
 ## [0.22.0] — 2026-12-12
 
 ### Added
