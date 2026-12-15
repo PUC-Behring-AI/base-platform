@@ -26,8 +26,16 @@ minor carries breaking changes.
 - **Every CI job of the five base repositories runs on the organisation's AWS
   CodeBuild runner** (`gate`, `harmony`, `issue-hygiene` and `system-kind` in
   base-platform; the gate and chart checks in the four engines). No change to
-  what the base ships or to any contract; an instance pins 0.23.0 like any
-  other version.
+  any contract; an instance pins 0.23.0 like any other version.
+- **base-inference: the gateway runs LiteLLM v1.108.29 (LTS), up from v1.85.0.**
+  On v1.85.0 a non-streaming call through the `/bedrock` pass-through answered
+  200 with an empty body (LiteLLM #40131); v1.108.29 answers. Everything the
+  base relies on was measured again on both versions (ADR-016 in
+  base-inference, `scripts/measure_gateway.py`): the same results, except
+  `/key/list?key_alias`, which now matches exactly instead of by substring.
+  An instance that moves to 0.23.0 migrates the gateway's database forward on
+  first start; going back to v1.85.0 afterwards was not measured, so take a
+  snapshot of that database first.
 - base-platform's harmony workflow prepares the CodeBuild container before it
   runs: IPv6 loopback and the system Python. The engines call that workflow at
   `@main`, so the preparation reaches them without a change of their own.
