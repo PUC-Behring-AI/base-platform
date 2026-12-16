@@ -12,6 +12,24 @@ name: harmony
 # file checks out. base_ref defaults to main, which is what base-platform's
 # own runs (pull_request, push) use.
 #
+# sibling_refs (since 0.24.0) lets the caller choose the commit of an
+# instance sibling: "NAME=REF ..." (whitespace-separated; REF a branch, a tag
+# or a full commit SHA). Without it every instance sibling comes in at its
+# default branch, as before. Why: an instance may deploy a sibling, typically
+# a module, at a commit other than its main (a deploy that holds a module back
+# while its main is not yet tried with the instance). Harmony at main then
+# tests a combination nobody ships, and a socket that matches the commit the
+# deploy ships is red here however correct it is. The caller knows which
+# commit it ships; this file only checks out what it is told, so it still
+# names no repository and reads no instance's deploy files. Refused, by name:
+# a pair that is not NAME=REF, a NAME listed twice, a NAME that is not one of
+# the siblings this run clones, a base-* NAME (base_ref decides those: one
+# base version per run) and the repository under test (it is at the commit
+# that started the run). A REF the repository does not have fails its fetch.
+# Rejected: a per-sibling input per name (the file would name repositories),
+# and reading the refs from a file of the instance (the base would know one
+# instance's deploy layout).
+#
 # Nothing here names a repository. Each repository's settings say which
 # siblings to check, so this public file cannot tell which projects use the
 # base:
@@ -36,6 +54,10 @@ on:
         description: The base version the caller pins (vX.Y.Z); base-* repositories are checked out at it
         type: string
         default: main
+      sibling_refs:
+        description: 'Instance siblings at a ref other than their default branch: "NAME=REF ..." (whitespace-separated; REF a branch, tag or full commit SHA). Empty: every one at its default branch'
+        type: string
+        default: ""
   pull_request:
   push:
     branches: [main]
@@ -81,8 +103,10 @@ jobs:
           SELF: ${{ github.event.repository.name }}
           APP_ID: ${{ vars.HOST_APP_ID }}
           APP_KEY_SET: ${{ secrets.HOST_APP_PRIVATE_KEY != '' }}
+          SIBLING_REFS: ${{ inputs.sibling_refs }}
         run: |
           set -euo pipefail
+          set -f  # the names and pairs below are words, never globs
           if [ -z "$SIBLINGS" ]; then
             echo "::error::repository variable HARMONY_SIBLINGS is not set"
             exit 1
@@ -92,6 +116,37 @@ jobs:
             [ "$name" = "$SELF" ] && continue
             list="${list:+$list,}$name"
           done
+          # sibling_refs: each pair checked against the list above (the
+          # header of this file says why each refusal).
+          refs=""
+          for pair in $SIBLING_REFS; do
+            name="${pair%%=*}"
+            ref="${pair#*=}"
+            if [ "$pair" = "$name" ] || [ -z "$name" ] || [ -z "$ref" ] \
+              || ! [[ "$ref" =~ ^[A-Za-z0-9._/][A-Za-z0-9._/-]*$ ]]; then
+              echo "::error::sibling_refs: '$pair' is not NAME=REF (REF a branch, tag or full commit SHA)"
+              exit 1
+            fi
+            case "$name" in
+              base-*)
+                echo "::error::sibling_refs: $name is a base repository; base_ref decides which base-* commit every run checks out"
+                exit 1 ;;
+            esac
+            if [ "$name" = "$SELF" ]; then
+              echo "::error::sibling_refs: $name is the repository under test; it is checked out at the commit that started the run"
+              exit 1
+            fi
+            case ",$list," in
+              *",$name,"*) ;;
+              *) echo "::error::sibling_refs: $name is not a sibling this run clones (HARMONY_SIBLINGS: $SIBLINGS)"
+                 exit 1 ;;
+            esac
+            case " $refs " in
+              *" $name="*) echo "::error::sibling_refs: $name is given twice"; exit 1 ;;
+            esac
+            refs="${refs:+$refs }$name=$ref"
+          done
+          echo "refs=$refs" >> "$GITHUB_OUTPUT"
           if [ -n "$list" ]; then
             if [ -z "$APP_ID" ]; then
               echo "::error::variable HOST_APP_ID is not set: the organization's GitHub App (Contents: Read) clones the siblings"
@@ -116,24 +171,43 @@ jobs:
           permission-contents: read
 
       # The token goes in a header given on the command line, so no clone's
-      # .git/config keeps it.
-      - name: Check out every sibling, base-* at base_ref
+      # .git/config keeps it. A sibling named in sibling_refs is fetched at
+      # that ref (a fetch, not `clone --branch`, because --branch takes no
+      # commit SHA; GitHub serves a fetch of any commit by its full SHA).
+      # Every sibling's commit is printed, so the log says what was tested.
+      - name: Check out every sibling, base-* at base_ref, the rest at sibling_refs or default branch
         if: steps.siblings.outputs.list != ''
         env:
           BASE_REF: ${{ inputs.base_ref || 'main' }}
           LIST: ${{ steps.siblings.outputs.list }}
+          REFS: ${{ steps.siblings.outputs.refs }}
           TOKEN: ${{ steps.app.outputs.token }}
           OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
+          set -f
           auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           echo "::add-mask::$auth"
+          header="http.https://github.com/.extraheader=AUTHORIZATION: basic $auth"
           IFS=, read -ra names <<<"$LIST"
           for name in "${names[@]}"; do
-            branch=()
-            case "$name" in base-*) branch=(--branch "$BASE_REF") ;; esac
-            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
-              clone -q --depth 1 "${branch[@]}" "https://github.com/$OWNER/$name.git" "$name"
+            ref=""
+            for pair in $REFS; do
+              [ "${pair%%=*}" = "$name" ] && ref="${pair#*=}"
+            done
+            if [ -n "$ref" ]; then
+              git init -q "$name"
+              git -C "$name" remote add origin "https://github.com/$OWNER/$name.git"
+              git -C "$name" -c "$header" fetch -q --depth 1 origin "$ref"
+              git -C "$name" -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
+              at="$ref (sibling_refs)"
+            else
+              branch=()
+              at="default branch"
+              case "$name" in base-*) branch=(--branch "$BASE_REF"); at="$BASE_REF (base_ref)" ;; esac
+              git -c "$header" clone -q --depth 1 "${branch[@]}" "https://github.com/$OWNER/$name.git" "$name"
+            fi
+            echo "$name at $(git -C "$name" rev-parse HEAD): $at"
           done
 
       - uses: actions/setup-python@v5

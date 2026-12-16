@@ -322,7 +322,12 @@ A module:
   commit in each image (a build argument written into an image label) and
   tests against `main` on a schedule, opening an issue in the socket when
   `main` breaks it. A private module is read in CI with a read-only token
-  minted from the organization's GitHub App, as in §3;
+  minted from the organization's GitHub App, as in §3. When the instance's
+  deploy holds a module at another commit, its harmony caller passes that
+  commit as `sibling_refs: "<module>=<sha>"` to the reusable `harmony.yml`
+  (from 0.24.0), so harmony tests the combination the deploy ships rather
+  than the module's `main`; the caller computes it from wherever the
+  instance keeps its holds, and the base never reads that place;
 - **changes by pull request in its own repository**, which its team reviews
   and merges. A module repository is not a member of the base or of an
   instance: no `# Base:` line, no harmony run, its own tests.

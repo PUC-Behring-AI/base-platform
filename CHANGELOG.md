@@ -19,6 +19,24 @@ minor carries breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- **The reusable `harmony.yml` takes `sibling_refs`**: `"NAME=REF ..."`
+  (whitespace-separated; REF a branch, a tag or a full commit SHA). A named
+  instance sibling is checked out at that ref instead of its default branch,
+  so an instance whose deploy holds a module (or any sibling) at a commit
+  other than its `main` gets a harmony that tests what the deploy ships.
+  Refused, by name, before anything is cloned: a pair that is not
+  `NAME=REF`, a name given twice, a name that is not one of the siblings the
+  run clones (`HARMONY_SIBLINGS`), a `base-*` name (`base_ref` decides those)
+  and the repository under test. The log now prints every sibling's commit
+  and why it is at it. Without the input nothing changes. Not `BREAKING`.
+
+### Fixed
+
+- base-inference's `docs/ADR.md` keeps where a measurement was taken without
+  naming the instance it was taken on (base-inference#158).
+
 ## [0.23.0] — 2026-12-15
 
 ### Changed
