@@ -36,6 +36,13 @@ minor carries breaking changes.
 
 ### Fixed
 
+- **`k8s-images.sh` reads Docker Hub images through `DOCKERHUB_MIRROR`** when
+  it is set. The public-image architecture check calls `docker buildx
+  imagetools inspect`, which talks to the registry itself, so a dockerd
+  registry mirror does not cover it, and Docker Hub refused it from a shared
+  cloud address (429 Too Many Requests). Unset, nothing changes; images of
+  other registries are read where they are.
+
 - base-inference's `docs/ADR.md` keeps where a measurement was taken without
   naming the instance it was taken on (base-inference#158).
 
