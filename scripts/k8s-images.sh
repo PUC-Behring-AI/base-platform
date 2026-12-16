@@ -61,11 +61,34 @@ export BASE_ROOT K8S_INSTANCE_DIR KIND_NETWORK_CIDR
 images="$(helmfile -f "$ROOT/deploy/helmfile/helmfile.yaml.gotmpl" -e kind template \
     --skip-deps | sed -n 's/^ *image: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' | sort -u)" ||
     die "helmfile template failed (above)"
+# hub_ref <image>: where to read <image>'s index from. With DOCKERHUB_MIRROR
+# set (a host whose dockerd already pulls Docker Hub through that mirror),
+# a Docker Hub image is read from the mirror: `docker buildx imagetools
+# inspect` talks to the registry itself, not through dockerd, so the daemon's
+# mirror does not cover it, and Docker Hub refuses anonymous reads from shared
+# cloud addresses at random (429 Too Many Requests, 2026-12-16). The mirror
+# serves the same index by the same digest, so the architecture check reads
+# the same answer. An image of any other registry is read where it is.
+# Rejected: retrying Docker Hub on 429, which only waits for the same refusal.
+# No fallback to Docker Hub when the mirror lacks an image: the check fails,
+# naming the reference it read.
+hub_ref() {
+    local ref="$1" first="${1%%/*}"
+    [ -n "${DOCKERHUB_MIRROR:-}" ] || { echo "$ref"; return; }
+    case "$ref" in
+        docker.io/* | index.docker.io/* | registry-1.docker.io/*) ref="${ref#*/}" ;;
+        */*) case "$first" in *.* | *:* | localhost) echo "$ref"; return ;; esac ;;
+    esac
+    case "$ref" in */*) ;; *) ref="library/$ref" ;; esac
+    echo "${DOCKERHUB_MIRROR%/}/$ref"
+}
+
 for image in $images; do
     case "$built" in *" $image "*) continue ;; esac
+    read_from="$(hub_ref "$image")"
     # Captured first: `grep -q` stops reading early, and under pipefail the
     # writer's broken pipe would fail an image that has the variant.
-    index="$(docker buildx imagetools inspect "$image")" || die "cannot inspect $image"
+    index="$(docker buildx imagetools inspect "$read_from")" || die "cannot inspect $read_from"
     grep -Eq "Platform: +linux/$arch(/|\$)" <<<"$index" ||
         die "$image has no linux/$arch variant (docker buildx imagetools inspect $image)"
     echo "ok $image (linux/$arch)"

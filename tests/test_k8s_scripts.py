@@ -151,6 +151,59 @@ def test_images_refuses_wrong_architecture(tmp_path):
     assert "docker push" not in calls.read_text()
 
 
+def _images_inspected(tmp_path: Path, extra: dict[str, str]) -> list[str]:
+    """The references k8s-images.sh hands `docker buildx imagetools inspect`
+    for the public images the releases name (nothing built)."""
+    names = [
+        "postgres:16",
+        "curlimages/curl@sha256:abc",
+        "docker.io/library/redis:7",
+        "ghcr.io/org/tool:1",
+    ]
+    rendered = "\\n".join(f'    image: "{n}"' for n in names)
+    bin_dir, calls = _stub_tools(
+        tmp_path,
+        {
+            "kubectl": 'case "$*" in *architecture*) echo arm64;; *) exit 1;; esac',
+            "helmfile": f'printf "{rendered}\\n"',
+            "docker": (
+                'case "$1 $2" in "buildx imagetools") echo "  Platform:    linux/arm64";; '
+                "*) exit 1;; esac"
+            ),
+        },
+    )
+    inst = _instance(tmp_path, "FIRST_KEY=one\nSECOND_KEY=two\n")
+    (inst / "images.txt").write_text("")
+    extra = {"KIND_NETWORK_CIDR": "172.18.0.0/16", **extra}
+    result = _run("k8s-images.sh", str(inst), path=bin_dir, extra=extra)
+    assert result.returncode == 0, result.stderr
+    return sorted(
+        line.split()[-1]
+        for line in calls.read_text().splitlines()
+        if line.startswith("docker buildx imagetools inspect")
+    )
+
+
+def test_images_reads_public_images_where_they_are_without_a_mirror(tmp_path):
+    assert _images_inspected(tmp_path, {}) == [
+        "curlimages/curl@sha256:abc",
+        "docker.io/library/redis:7",
+        "ghcr.io/org/tool:1",
+        "postgres:16",
+    ]
+
+
+def test_images_reads_docker_hub_images_through_the_mirror(tmp_path):
+    # imagetools talks to the registry itself, not through dockerd's mirror;
+    # Docker Hub refused it with 429 from a shared cloud address.
+    assert _images_inspected(tmp_path, {"DOCKERHUB_MIRROR": "mirror.example/"}) == [
+        "ghcr.io/org/tool:1",
+        "mirror.example/curlimages/curl@sha256:abc",
+        "mirror.example/library/postgres:16",
+        "mirror.example/library/redis:7",
+    ]
+
+
 def test_scripts_are_bash32_clean():
     for name in SCRIPTS:
         text = (ROOT / "scripts" / name).read_text()
