@@ -19,6 +19,18 @@ minor carries breaking changes.
 
 ## [Unreleased]
 
+## [0.24.1] — 2026-12-16
+
+### Fixed
+
+- **ix-capture no longer overflows the stack when a batch fills with a cursor
+  trail open** (base-interface#106). `closeTrail` enqueued the open N2 trail
+  before clearing it; `enqueue` flushes a full batch, and `flush` closes the
+  trail first, so the two called each other until the page died with
+  "Maximum call stack size exceeded". The trail is now taken and cleared
+  before it is enqueued. An instance that turned N2 off to avoid the crash
+  can turn it back on once it pins this version. Not `BREAKING`.
+
 ## [0.24.0] — 2026-12-16
 
 ### Added
