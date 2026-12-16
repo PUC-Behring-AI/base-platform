@@ -66,8 +66,11 @@ permissions:
 
 jobs:
   system-kind:
-    # CodeBuild runner (deploy/ci in the instance repository): GitHub-hosted minutes are refused since 2026-12; single-label suffix form only. Medium: the job runs kind, builds containers or the full gate suite (7 GB, 4 vCPU).
-    runs-on: codebuild-gha-linux-${{ github.run_id }}-${{ github.run_attempt }}-ubuntu-7.0-medium
+    # CodeBuild runner (deploy/ci in the instance repository): GitHub-hosted minutes are refused since 2026-12; colon-free suffix only. Medium: the job runs kind, builds containers or the full gate suite (7 GB, 4 vCPU).
+    # buildspec-override:true runs the runner project's buildspec: the runner project's buildspec points dockerd at a Docker Hub mirror (Docker Hub refuses anonymous pulls from shared cloud addresses)
+    runs-on:
+      - codebuild-gha-linux-${{ github.run_id }}-${{ github.run_attempt }}-ubuntu-7.0-medium
+      - buildspec-override:true
     timeout-minutes: 40
     env:
       BASE_REF: ${{ inputs.base_ref || 'main' }}

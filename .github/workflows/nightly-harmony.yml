@@ -27,8 +27,11 @@ permissions:
 jobs:
   dispatch:
     if: github.event_name == 'schedule'
-    # CodeBuild runner (deploy/ci in the instance repository): GitHub-hosted minutes are refused since 2026-12; single-label suffix form only.
-    runs-on: codebuild-gha-linux-${{ github.run_id }}-${{ github.run_attempt }}
+    # CodeBuild runner (deploy/ci in the instance repository): GitHub-hosted minutes are refused since 2026-12; colon-free suffix only.
+    # buildspec-override:true runs the runner project's buildspec: the runner project's buildspec points dockerd at a Docker Hub mirror (Docker Hub refuses anonymous pulls from shared cloud addresses)
+    runs-on:
+      - codebuild-gha-linux-${{ github.run_id }}-${{ github.run_attempt }}
+      - buildspec-override:true
     permissions:
       actions: write
     steps:
@@ -47,8 +50,10 @@ jobs:
   report:
     needs: harmony
     if: failure()
-    # CodeBuild runner (deploy/ci in the instance repository): GitHub-hosted minutes are refused since 2026-12; single-label suffix form only.
-    runs-on: codebuild-gha-linux-${{ github.run_id }}-${{ github.run_attempt }}
+    # CodeBuild runner (deploy/ci in the instance repository): GitHub-hosted minutes are refused since 2026-12; colon-free suffix only.
+    runs-on:
+      - codebuild-gha-linux-${{ github.run_id }}-${{ github.run_attempt }}
+      - buildspec-override:true
     permissions:
       issues: write
     env:
