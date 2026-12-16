@@ -19,6 +19,8 @@ minor carries breaking changes.
 
 ## [Unreleased]
 
+## [0.24.0] — 2026-12-16
+
 ### Added
 
 - **The reusable `harmony.yml` takes `sibling_refs`**: `"NAME=REF ..."`
